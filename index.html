@@ -173,7 +173,12 @@ let blitzing = false;
 async function blitz(){   // keine Warteschlange: kein verspätetes Nachblitzen
   if(blitzing) return;
   blitzing = true;
-  if(await torch(true)){ await wait(BLITZ_MS); await torch(false); }
+  const set = on => track0().applyConstraints({advanced:[{torch:on}]}).catch(() => {});
+  const an = set(true);
+  await wait(BLITZ_MS);
+  const aus = set(false);       // nicht erst auf "an" warten
+  await an; await aus;
+  await set(false);             // zur Sicherheit, damit das Licht nie anbleibt
   blitzing = false;
 }
 
