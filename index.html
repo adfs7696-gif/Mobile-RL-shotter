@@ -203,45 +203,56 @@ $("flip").onclick = async () => {
   try{ await camera(); }catch{ $("flip").textContent = "Wechsel nicht möglich"; }
 };
 
-// ---------- Spielhand mit Pistole (einmal vorgezeichnet) ----------
-const art = document.createElement("canvas"); art.width = 400; art.height = 340;
+// ---------- Spielhand mit Pistole (einmal vorgezeichnet, doppelt scharf) ----------
+const art = document.createElement("canvas"); art.width = 840; art.height = 680;
 {
-  const g = art.getContext("2d"); g.translate(200,330); g.lineCap = g.lineJoin = "round";
-  const fill = (pts,c1,c2) => {
-    const f = g.createLinearGradient(-60,0,70,0); f.addColorStop(0,c1); f.addColorStop(1,c2);
-    g.fillStyle = f; g.beginPath(); pts.forEach(([a,b]) => g.lineTo(a,b)); g.closePath(); g.fill();
-    g.strokeStyle = "#0008"; g.lineWidth = 2; g.stroke();
+  const g = art.getContext("2d"); g.scale(2,2); g.lineJoin = g.lineCap = "round";
+  const shape = (d,c1,c2,x0,y0,x1,y1) => {
+    const f = g.createLinearGradient(x0,y0,x1,y1); f.addColorStop(0,c1); f.addColorStop(1,c2);
+    g.fillStyle = f; g.fill(new Path2D(d));
   };
-  const finger = (pts,w) => {
-    for(const [col,width] of [["#7a4a35",w+4],["#d79a78",w],["#e8b394",w*.4]]){
-      g.strokeStyle = col; g.lineWidth = width; g.beginPath(); pts.forEach(([a,b]) => g.lineTo(a,b)); g.stroke();
-    }
-  };
-  fill([[10,-70],[70,-85],[190,10],[60,10]],"#3b4a3a","#1f291f");              // Ärmel
-  fill([[-35,-130],[40,-130],[55,-10],[-25,-10]],"#343a3f","#101214");         // Griff
-  fill([[25,-125],[65,-100],[95,-35],[45,-15],[20,-60]],"#e0a582","#a96f52");  // Handfläche
-  for(const y of [-92,-64,-38]) finger([[42,y+8],[-8,y],[-36,y-6]],23);
-  fill([[-17,-300],[17,-300],[46,-170],[-46,-170]],"#aab4bb","#40484e");       // Schlitten
-  fill([[-5,-295],[5,-295],[9,-180],[-9,-180]],"#22272b","#22272b");
-  fill([[-46,-170],[46,-170],[43,-122],[-43,-122]],"#5b646b","#1b1f22");       // Rückseite
-  fill([[-4,-312],[4,-312],[4,-298],[-4,-298]],"#ffb000","#ffb000");           // Korn
-  for(const k of [-32,14]) fill([[k,-186],[k+18,-186],[k+18,-168],[k,-168]],"#15181a","#15181a");
-  finger([[48,-70],[-10,-105],[-44,-150]],26);                                 // Daumen
+  const line = (d,color,w) => { g.strokeStyle = color; g.lineWidth = w; g.stroke(new Path2D(d)); };
+  const skin = (d,x0,y0,x1,y1) => shape(d,"#c99076","#8a5a47",x0,y0,x1,y1);
+  // Finger hinter dem Griff
+  skin("M104 108 C90 104 80 114 85 122 L108 130 Z",85,108,105,130);
+  skin("M96 168 C88 172 90 186 100 186 L112 190 112 170 Z",90,168,112,190);
+  skin("M98 188 C92 196 98 206 108 204 L118 204 116 186 Z",94,188,118,206);
+  // Griff
+  shape("M108 130 L150 128 172 232 162 262 126 262 108 195 Z","#26282b","#050607",108,130,170,250);
+  // Schlitten: Seite, Oberseite, Rückseite
+  shape("M66 57 L122 72 128 112 92 100 68 76 Z","#3a3f44","#0b0c0e",90,62,85,108);
+  shape("M66 57 L80 52 140 63 122 72 Z","#8d949b","#3a3f44",70,52,130,75);
+  shape("M122 72 L140 63 153 74 156 112 128 112 Z","#222529","#060708",125,70,155,112);
+  line("M70 62 L122 77","#aeb6bd",1.5); line("M92 72 L95 94 M98 74 L101 96","#000",2);
+  shape("M74 55 L76 47 81 48 81 55 Z","#16181a","#16181a",0,0,1,1);                       // Korn
+  shape("M121 68 L123 58 131 59 131 66 136 67 136 59 144 61 144 72 Z","#101214","#2a2d31",120,58,145,70); // Kimme
+  // Rahmen und Hahn
+  shape("M92 100 L128 112 156 112 158 122 150 134 110 128 Z","#2c3034","#08090a",95,100,155,135);
+  shape("M140 114 C152 112 162 120 160 132 L148 133 138 122 Z","#4a4f55","#0a0b0d",140,114,160,132);
+  g.fillStyle = "#777e85"; g.beginPath(); g.arc(142,106,3,0,7); g.fill();
+  // Hand mit Unterarm
+  skin("M148 130 C155 116 176 116 184 127 C194 146 200 164 214 174 C250 196 300 230 420 290 L360 340 250 340 C215 270 180 235 148 222 C130 214 120 204 116 190 C106 178 100 168 101 160 C88 162 72 156 74 146 C78 134 96 130 112 130 C124 128 136 132 148 130 Z",110,120,260,300);
+  // Daumen und Knöchel
+  shape("M150 130 C158 118 176 118 183 128 C190 146 186 158 170 160 C150 154 130 140 112 138 L114 130 Z","#d9a488","#a8705a",150,120,185,160);
+  line("M112 138 C132 141 150 154 170 161","#6e4232",2);
+  line("M78 148 C92 154 110 150 124 154 M101 162 C112 168 124 166 132 170 M118 190 C130 192 140 196 146 202","#6e423299",2.5);
+  line("M170 172 C185 190 205 205 235 222","#e4b49a55",7);
+  for(let k=0;k<90;k++){ const px = 205+(k*47)%150, py = 190+(k*29)%35+(px-205)*.45; line(`M${px} ${py} l4 -5`,"#3b281f66",.6); }
 }
 
 function gun(){
-  const s = Math.min(c.height*.34, c.width*.55)/310;
-  x.save(); x.translate(c.width/2 + 15*s, c.height + recoil*30*s); x.scale(s,s);
-  x.rotate(recoil*.07);
+  const s = Math.min(c.height*.42/240, c.width*.62/265);
+  x.save(); x.translate(c.width/2 + (recoil*14 - 8)*s, c.height - 180*s + recoil*22*s); x.scale(s,s);
+  x.translate(-70,-10); x.rotate(recoil*.06);
+  x.drawImage(art,0,0,420,340);
   if(flash > .4){
-    x.save(); x.globalCompositeOperation = "lighter"; x.translate(0,-315);
-    const f = x.createRadialGradient(0,0,4,0,0,95);
+    x.globalCompositeOperation = "lighter"; x.translate(66,62);
+    const f = x.createRadialGradient(0,0,3,0,0,70);
     f.addColorStop(0,"#fff"); f.addColorStop(.3,"#ffd23c"); f.addColorStop(1,"rgba(255,80,0,0)");
     x.fillStyle = f; x.beginPath();
-    for(let i=0;i<14;i++){ const r = i%2 ? 22 : 50+Math.random()*50, w = i*Math.PI/7; x.lineTo(Math.cos(w)*r, Math.sin(w)*r); }
-    x.fill(); x.restore();
+    for(let i=0;i<14;i++){ const r = i%2 ? 15 : 35+Math.random()*40, w = i*Math.PI/7; x.lineTo(Math.cos(w)*r, Math.sin(w)*r); }
+    x.fill();
   }
-  x.drawImage(art,-200,-330);
   x.restore();
 }
 
