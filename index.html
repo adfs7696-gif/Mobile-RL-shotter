@@ -2,223 +2,265 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Kamera-Shooter</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#101c24;color:#fff;font-family:system-ui,sans-serif}
-  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
-  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:#101c24}
-  h1{margin:0;font-size:2.4rem}
-  button{font:700 1.1rem system-ui;border:0;border-radius:8px;padding:14px 24px;background:#ffb000;color:#101c24;cursor:pointer}
-  .bar{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:16px;display:none;gap:8px}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0c151b;color:#fff;font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#0c151b}
+  button{font:700 1.05rem system-ui;border:0;border-radius:8px;padding:12px 20px;background:#ffb000;color:#0c151b}
+  #flip{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;display:none;opacity:.8}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="bar" id="bar">
-  <button id="fire">Feuer</button>
-  <button id="flip">Kamera wechseln</button>
-</div>
+<button id="flip">Kamera wechseln</button>
 <div id="start">
   <h1>Kamera-Shooter</h1>
-  <p>Richte die Kamera auf Mitspieler. Klicken oder tippen zum Schießen,<br>Leertaste schießt in die Mitte.</p>
-  <button id="go">Kamera starten</button>
+  <p>Forme vor der Kamera eine Pistole: Zeigefinger raus, Daumen hoch.<br>Daumen runterklappen = Schuss. Antippen geht auch.</p>
+  <button id="go">Spiel starten</button>
   <p id="msg"></p>
 </div>
 <video id="v" playsinline muted hidden></video>
 
 <script type="module">
 const VER = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const MODELS = "https://storage.googleapis.com/mediapipe-models/";
+const BLITZ_MS = 1000;   // wie lange die Taschenlampe pro Schuss leuchtet
+const EIGENE_HAND = .14; // Mindestgröße: nur Hände nah an der Kamera zählen
 const $ = id => document.getElementById(id);
 const c = $("c"), x = c.getContext("2d"), v = $("v");
-let detector, facing = "environment", mirrored = false;
-let people = [], tracks = [], shots = [], pops = [], nextId = 1, lastT = -1, recoil = 0;
-let aim = null, audio;
+let pose, hands, facing = "environment", mirrored = false;
+let people = [], tracks = [], nextId = 1, lastT = -1, turn = 0;
+let hand = null, handSeen = 0, cocked = false, aim = null, tap = null;
+let recoil = 0, flash = 0, lastShot = 0, torchTimer, parts = [], pops = [], audio, noise;
 
 function resize(){ c.width = innerWidth; c.height = innerHeight; }
 addEventListener("resize", resize); resize();
 
 async function camera(){
   v.srcObject?.getTracks().forEach(t => t.stop());
-  v.srcObject = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
+  v.srcObject = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:960},height:{ideal:540},frameRate:{ideal:60}}});
   await v.play();
-  const f = v.srcObject.getVideoTracks()[0].getSettings().facingMode;
-  mirrored = f !== "environment";   // Laptop-Webcam wie ein Spiegel
-  tracks = [];
+  mirrored = v.srcObject.getVideoTracks()[0].getSettings().facingMode !== "environment";
+  tracks = []; hand = null;
 }
 
 $("go").onclick = async () => {
   $("go").disabled = true;
   try{
     audio = new AudioContext();
-    $("msg").textContent = "Kamera wird gestartet …";
+    noise = audio.createBuffer(1, audio.sampleRate*.3, audio.sampleRate);
+    noise.getChannelData(0).forEach((_,i,d) => d[i] = Math.random()*2-1);
+    $("msg").textContent = "Kamera und Erkennung werden geladen …";
     await camera();
-    $("msg").textContent = "Erkennung wird geladen …";
-    const { PoseLandmarker, FilesetResolver } = await import(VER + "/vision_bundle.mjs");
-    detector = await PoseLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(VER + "/wasm"), {
-      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"},
-      runningMode:"VIDEO", numPoses:4
-    });
-    $("start").style.display = "none";
-    $("bar").style.display = "flex";
+    const { PoseLandmarker, HandLandmarker, FilesetResolver } = await import(VER + "/vision_bundle.mjs");
+    const files = await FilesetResolver.forVisionTasks(VER + "/wasm");
+    const opt = path => ({ baseOptions:{modelAssetPath:MODELS+path, delegate:"GPU"}, runningMode:"VIDEO" });
+    pose = await PoseLandmarker.createFromOptions(files, {...opt("pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"), numPoses:3});
+    hands = await HandLandmarker.createFromOptions(files, {...opt("hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"), numHands:2});
+    $("start").style.display = "none"; $("flip").style.display = "block";
     loop();
   }catch(e){
-    $("msg").textContent = "Start fehlgeschlagen (" + e.message + "). Erlaube die Kamera und prüfe die Internetverbindung.";
+    $("msg").textContent = "Start fehlgeschlagen (" + e.message + "). Erlaube die Kamera und prüfe das Internet.";
     $("go").disabled = false;
   }
 };
 
-// Bildpunkt der Kamera -> Punkt auf dem Bildschirm
 function toScreen(p){
-  const s = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
-  const w = v.videoWidth * s, h = v.videoHeight * s;
-  return { x:(c.width - w)/2 + (mirrored ? 1 - p.x : p.x) * w, y:(c.height - h)/2 + p.y * h, ok:(p.visibility ?? 1) > .5 };
+  const s = Math.max(c.width/v.videoWidth, c.height/v.videoHeight), w = v.videoWidth*s, h = v.videoHeight*s;
+  return { x:(c.width-w)/2 + (mirrored ? 1-p.x : p.x)*w, y:(c.height-h)/2 + p.y*h, ok:(p.visibility ?? 1) > .5 };
 }
+const d = (a,b) => Math.hypot(a.x-b.x, a.y-b.y, (a.z||0)-(b.z||0));
 
-// Körperteile als Kreise, Linien und Rumpffläche
-function parts(lm){
-  const p = lm.map(toScreen);
-  const d = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
-  const size = Math.max(d(p[11],p[12]), d(p[11],p[23])*.6, 30);
-  const list = [];
-  const circle = (name,i,r) => p[i].ok && list.push({name, a:p[i], b:p[i], r:size*r});
-  const line = (name,i,j) => p[i].ok && p[j].ok && list.push({name, a:p[i], b:p[j], r:size*.14});
-  circle("Kopf",0,.42);
-  circle("Hand",15,.2); circle("Hand",16,.2);
-  circle("Fuß",31,.18); circle("Fuß",32,.18);
-  line("Arm",11,13); line("Arm",13,15); line("Arm",12,14); line("Arm",14,16);
-  line("Bein",23,25); line("Bein",25,27); line("Bein",24,26); line("Bein",26,28);
-  const torso = [11,12,24,23].map(i => p[i]);
-  const center = { x:(p[11].x+p[12].x)/2, y:(p[11].y+p[12].y)/2 };
-  return { list, torso: torso[0].ok && torso[1].ok ? torso : null, center, size };
-}
-
-// Personen von Bild zu Bild wiedererkennen, damit die HP bleiben
-function track(poses){
-  const now = performance.now();
+// ---------- Gegner ----------
+function findPeople(){
+  const now = performance.now(), used = new Set();
   tracks = tracks.filter(t => now - t.seen < 2000);
-  const used = new Set();
-  return poses.map(lm => {
-    const b = parts(lm);
-    let t = tracks.filter(t => !used.has(t) && Math.hypot(t.x-b.center.x, t.y-b.center.y) < b.size*2)
-      .sort((m,n) => Math.hypot(m.x-b.center.x,m.y-b.center.y) - Math.hypot(n.x-b.center.x,n.y-b.center.y))[0];
+  people = pose.detectForVideo(v, now).landmarks.flatMap(lm => {
+    const p = lm.map(toScreen);
+    if(!p[11].ok || !p[12].ok) return [];
+    const size = Math.max(d(p[11],p[12]), d(p[11],p[23])*.6, 30);
+    const center = {x:(p[11].x+p[12].x)/2, y:(p[11].y+p[12].y)/2};
+    let t = tracks.filter(t => !used.has(t) && d(t,center) < size*2).sort((a,b) => d(a,center)-d(b,center))[0];
     if(!t) tracks.push(t = {id:nextId++, hp:100});
-    used.add(t);
-    Object.assign(t, {x:b.center.x, y:b.center.y, seen:now});
-    return {...b, t};
+    used.add(t); Object.assign(t, center, {seen:now});
+    const list = [];
+    const add = (name,i,j,r) => p[i].ok && p[j].ok && list.push({name, a:p[i], b:p[j], r:size*r});
+    add("Kopf",0,0,.42);
+    add("Hand",15,15,.2); add("Hand",16,16,.2); add("Fuß",31,31,.18); add("Fuß",32,32,.18);
+    for(const [i,j] of [[11,13],[13,15],[12,14],[14,16]]) add("Arm",i,j,.14);
+    for(const [i,j] of [[23,25],[25,27],[24,26],[26,28]]) add("Bein",i,j,.16);
+    add("Körper",11,23,.25); add("Körper",12,24,.25); add("Körper",11,12,.25);
+    list.push({name:"Körper", a:center, b:{x:(p[23].x+p[24].x)/2, y:(p[23].y+p[24].y)/2}, r:size*.45});
+    return [{list, t, size, head:p[0]}];
   });
 }
 
-function segDist(q,a,b){
-  const dx=b.x-a.x, dy=b.y-a.y;
-  const k = Math.max(0, Math.min(1, ((q.x-a.x)*dx + (q.y-a.y)*dy) / (dx*dx+dy*dy || 1)));
-  return Math.hypot(q.x-a.x-k*dx, q.y-a.y-k*dy);
-}
-function inPoly(q,poly){
-  let inside = false;
-  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
-    const a=poly[i], b=poly[j];
-    if((a.y>q.y)!==(b.y>q.y) && q.x < (b.x-a.x)*(q.y-a.y)/(b.y-a.y)+a.x) inside = !inside;
-  }
-  return inside;
+// ---------- Eigene Hand ----------
+function findHand(){
+  const now = performance.now(), res = hands.detectForVideo(v, now);
+  let best = -1, bestSize = EIGENE_HAND;
+  res.landmarks.forEach((lm,i) => {
+    const s = Math.hypot((lm[9].x-lm[0].x)*v.videoWidth/v.videoHeight, lm[9].y-lm[0].y);
+    if(s > bestSize){ best = i; bestSize = s; }
+  });
+  if(best < 0){ if(now-handSeen > 300){ hand = null; cocked = false; } return; }
+  const w = res.worldLandmarks[best], p = res.landmarks[best].map(toScreen);
+  const out = (tip,pip) => d(w[tip],w[0]) > d(w[pip],w[0])*1.12;
+  const isGun = out(8,6) && !out(16,14) && !out(20,18);
+  if(!isGun){ if(now-handSeen > 300){ hand = null; cocked = false; } return; }
+  handSeen = now;
+  const tip = p[8], base = {x:(p[0].x+p[9].x)/2, y:(p[0].y+p[9].y)/2};
+  if(!hand) hand = {tip:{...tip}, base};
+  for(const [a,b] of [[hand.tip,tip],[hand.base,base]]){ a.x += (b.x-a.x)*.6; a.y += (b.y-a.y)*.6; }
+  const thumb = d(w[4],w[5]) / d(w[0],w[9]);
+  if(thumb > .65) cocked = true;
+  else if(thumb < .48 && cocked){ cocked = false; shoot(hand.tip); }
 }
 
-function beep(freq,dur){
-  const o = audio.createOscillator(), g = audio.createGain();
-  o.type = "square"; o.frequency.setValueAtTime(freq, audio.currentTime);
-  o.frequency.exponentialRampToValueAtTime(40, audio.currentTime+dur);
-  g.gain.setValueAtTime(.15, audio.currentTime);
-  g.gain.exponentialRampToValueAtTime(.001, audio.currentTime+dur);
-  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+dur);
+// ---------- Schuss ----------
+function sound(hit){
+  const t = audio.currentTime;
+  const play = (src,vol,dur,freq) => {
+    const g = audio.createGain(), f = audio.createBiquadFilter();
+    f.type = "lowpass"; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    src.connect(f).connect(g).connect(audio.destination); src.start(t); src.stop(t+dur);
+  };
+  const n = audio.createBufferSource(); n.buffer = noise; play(n,.8,.25,3500);
+  const o = audio.createOscillator(); o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(40,t+.15); play(o,.9,.18,600);
+  if(hit){ const k = audio.createOscillator(); k.type = "square"; k.frequency.value = 1300; play(k,.2,.07,4000); }
+}
+
+async function torch(on){
+  try{ await v.srcObject.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]}); }catch{}
 }
 
 function shoot(q){
-  if(!detector) return;
-  q ??= {x:c.width/2, y:c.height/2};
-  recoil = 1; beep(300,.12);
-  shots.push({q, life:1});
+  const now = performance.now();
+  if(!pose || now - lastShot < 120) return;
+  lastShot = now; q = {x:q.x, y:q.y};
+  recoil = 1; flash = 1; aim = q;
+  navigator.vibrate?.(60);
+  torch(true); clearTimeout(torchTimer); torchTimer = setTimeout(() => torch(false), BLITZ_MS);
+  let hit = false;
   for(const p of people){
-    const hit = p.list.find(s => segDist(q,s.a,s.b) <= s.r)?.name
-             ?? (p.torso && inPoly(q,p.torso) ? "Körper" : null);
-    if(hit && p.t.hp > 0){
-      p.t.hp--;
-      pops.push({x:q.x, y:q.y, text:"-1 HP (" + hit + ")", life:1});
-      beep(900,.08);
-      break;   // ein Schuss trifft nur eine Person
+    const part = p.list.find(s => {
+      const dx = s.b.x-s.a.x, dy = s.b.y-s.a.y;
+      const k = Math.max(0, Math.min(1, ((q.x-s.a.x)*dx+(q.y-s.a.y)*dy)/(dx*dx+dy*dy||1)));
+      return Math.hypot(q.x-s.a.x-k*dx, q.y-s.a.y-k*dy) <= s.r;
+    });
+    if(part && p.t.hp > 0){
+      p.t.hp--; hit = true;
+      pops.push({...q, text:"-1 HP", sub:part.name, life:1});
+      break;
     }
   }
+  sound(hit);
+  for(let i=0;i<18;i++){ const a = Math.random()*7, s = 2+Math.random()*9;
+    parts.push({...q, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:1, color:hit ? "#ff4038" : "#ffd866"}); }
 }
 
-c.addEventListener("pointermove", e => aim = {x:e.clientX, y:e.clientY});
-c.addEventListener("pointerdown", e => { aim = e.pointerType === "mouse" ? {x:e.clientX,y:e.clientY} : null; shoot({x:e.clientX,y:e.clientY}); });
-$("fire").onclick = e => { aim = null; shoot(); e.target.blur(); };
-addEventListener("keydown", e => { if(e.code === "Space"){ e.preventDefault(); aim = null; shoot(); } });
+c.addEventListener("pointerdown", e => { tap = {x:e.clientX,y:e.clientY}; shoot(tap); });
+addEventListener("keydown", e => { if(e.code === "Space" && !e.repeat) shoot({x:c.width/2,y:c.height/2}); });
 $("flip").onclick = async () => {
   facing = facing === "user" ? "environment" : "user";
-  try{ await camera(); }catch(e){ alert("Kamera-Wechsel nicht möglich."); }
+  try{ await camera(); }catch{ $("flip").textContent = "Wechsel nicht möglich"; }
 };
+
+// ---------- Waffe (einmal vorgezeichnet) ----------
+function sprite(draw){
+  const o = document.createElement("canvas"); o.width = 340; o.height = 240;
+  const g = o.getContext("2d"); g.translate(20,60); draw(g); return o;
+}
+function shape(g,pts,top,bottom,y0,y1){
+  const f = g.createLinearGradient(0,y0,0,y1); f.addColorStop(0,top); f.addColorStop(1,bottom);
+  g.fillStyle = f; g.beginPath(); pts.forEach(([a,b]) => g.lineTo(a,b)); g.closePath(); g.fill();
+  g.strokeStyle = "#07090a"; g.lineWidth = 2; g.stroke();
+}
+const frame = sprite(g => {
+  shape(g,[[20,15],[280,15],[275,38],[165,42],[150,75],[95,75],[105,160],[35,170],[25,150],[45,60],[10,30]],"#4a5157","#15181b",10,170);
+  g.strokeStyle = "#202427"; g.lineWidth = 7; g.strokeRect(100,42,55,30);
+  g.strokeStyle = "#9aa3aa"; g.beginPath(); g.moveTo(122,42); g.quadraticCurveTo(115,58,128,67); g.stroke();
+  g.fillStyle = "#0b0d0e"; for(let i=0;i<8;i++) for(let j=0;j<4;j++) g.fillRect(48+j*12-i*2, 72+i*10, 5,4);
+});
+const slide = sprite(g => {
+  shape(g,[[5,-25],[22,-32],[285,-32],[295,-22],[295,15],[5,15]],"#c3cbd1","#3c4348",-32,15);
+  g.fillStyle = "#14171a";
+  for(let i=0;i<7;i++) g.fillRect(25+i*9,-24,4,34);
+  g.fillRect(140,-24,60,14); g.fillRect(10,-42,18,10); g.fillRect(265,-42,10,10); g.fillRect(292,-14,10,18);
+});
+
+function gun(){
+  const s = Math.min(c.width,c.height)/520;
+  const grip = hand ? hand.base : {x:c.width*.78, y:c.height*.9};
+  const target = hand ? hand.tip : aim ?? {x:c.width/2,y:c.height/2};
+  let a = Math.atan2(target.y-grip.y, target.x-grip.x);
+  x.save(); x.translate(grip.x, grip.y); x.rotate(a); x.scale(s, Math.cos(a) < 0 ? -s : s);
+  x.translate(-recoil*35,0); x.rotate(-recoil*.25); x.translate(-90,-90);
+  x.drawImage(frame,0,0);
+  x.drawImage(slide,-recoil*40,0);
+  if(flash > .4){
+    x.globalCompositeOperation = "lighter";
+    x.translate(330,50);
+    const f = x.createRadialGradient(0,0,4,0,0,90);
+    f.addColorStop(0,"#fff"); f.addColorStop(.3,"#ffd23c"); f.addColorStop(1,"rgba(255,80,0,0)");
+    x.fillStyle = f; x.beginPath();
+    for(let i=0;i<14;i++){ const r = i%2 ? 22 : 50+Math.random()*60, w = i*Math.PI/7; x.lineTo(Math.cos(w)*r*1.3, Math.sin(w)*r*.8); }
+    x.fill();
+  }
+  x.restore();
+}
 
 function text(t,px,py,size,color){
   x.font = `800 ${size}px system-ui`; x.textAlign = "center";
-  x.lineWidth = 4; x.strokeStyle = "#000"; x.strokeText(t,px,py);
-  x.fillStyle = color; x.fillText(t,px,py);
+  x.lineWidth = 4; x.strokeStyle = "#000"; x.strokeText(t,px,py); x.fillStyle = color; x.fillText(t,px,py);
 }
 
-function gun(target){
-  const bx = c.width*.72, by = c.height + 20;
-  x.save(); x.translate(bx,by);
-  x.rotate(Math.atan2(target.y-by, target.x-bx));
-  const s = Math.min(c.width, c.height)/500;
-  x.scale(s,s); x.translate(-recoil*25,0);
-  x.fillStyle = "#2b3238"; x.fillRect(40,-28,190,42);   // Lauf
-  x.fillStyle = "#ffb000"; x.fillRect(60,-18,110,8);
-  x.fillStyle = "#1a1f23"; x.fillRect(20,0,55,90);      // Griff
-  if(recoil > .6){ x.fillStyle="#ffe066"; x.beginPath(); x.arc(250,-7,28,0,7); x.fill(); }
-  x.restore();
-}
-
-function loop(){
+let before = performance.now();
+function loop(now = before){
   requestAnimationFrame(loop);
   if(v.readyState < 2) return;
-  if(v.currentTime !== lastT){
+  const step = Math.min(3, (now-before)/16.7); before = now;
+  if(v.currentTime !== lastT){   // abwechselnd Gegner und Hand: läuft flüssiger
     lastT = v.currentTime;
-    people = track(detector.detectForVideo(v, performance.now()).landmarks);
+    (turn++ % 3 === 0) ? findPeople() : findHand();
   }
   const w = c.width, h = c.height;
-  const tl = toScreen({x:mirrored?1:0,y:0}), br = toScreen({x:mirrored?0:1,y:1});
   x.save();
-  if(mirrored){ x.translate(w,0); x.scale(-1,1); }
-  x.drawImage(v, tl.x, tl.y, br.x-tl.x, br.y-tl.y);
+  if(recoil > .3) x.translate((Math.random()-.5)*recoil*14, (Math.random()-.5)*recoil*14);
+  const a = toScreen({x:0,y:0}), b = toScreen({x:1,y:1});
+  if(mirrored){ x.translate(w,0); x.scale(-1,1); x.drawImage(v, w-a.x, a.y, a.x-b.x, b.y-a.y); }
+  else x.drawImage(v, a.x, a.y, b.x-a.x, b.y-a.y);
   x.restore();
 
+  x.lineCap = "round"; x.strokeStyle = "rgba(255,255,255,.12)"; x.lineWidth = 1;  // kaum sichtbar
   for(const p of people){
-    x.strokeStyle = x.fillStyle = "rgba(0,230,200,.6)"; x.lineCap = "round";
-    if(p.torso){
-      x.beginPath(); p.torso.forEach((q,i) => i ? x.lineTo(q.x,q.y) : x.moveTo(q.x,q.y)); x.closePath();
-      x.lineWidth = 3; x.stroke();
-    }
     for(const s of p.list){
+      if(s.name === "Körper") continue;
       x.beginPath();
-      if(s.a === s.b){ x.arc(s.a.x,s.a.y,s.r,0,7); x.lineWidth = 3; }
-      else { x.moveTo(s.a.x,s.a.y); x.lineTo(s.b.x,s.b.y); x.lineWidth = 5; }
+      if(s.a === s.b) x.arc(s.a.x,s.a.y,s.r*.6,0,7); else { x.moveTo(s.a.x,s.a.y); x.lineTo(s.b.x,s.b.y); }
       x.stroke();
     }
-    const head = p.list.find(s => s.name === "Kopf")?.a ?? p.center;
-    text(`Spieler ${p.t.id}: ${p.t.hp} HP`, head.x, Math.max(24, head.y - p.size*.65), 20, "#fff");
+    const top = Math.max(30, p.head.y - p.size*.7);
+    x.fillStyle = "#0008"; x.fillRect(p.head.x-40, top, 80, 7);
+    x.fillStyle = "#ff4038"; x.fillRect(p.head.x-40, top, .8*p.t.hp, 7);
+    text(p.t.hp ? p.t.hp + " HP" : "K.O.", p.head.x, top-6, 16, "#fff");
   }
 
-  const t = aim ?? {x:w/2, y:h/2};
-  x.strokeStyle = "#ffb000"; x.lineWidth = 3; x.beginPath();
-  x.arc(t.x,t.y,16,0,7); x.moveTo(t.x-26,t.y); x.lineTo(t.x-8,t.y); x.moveTo(t.x+8,t.y); x.lineTo(t.x+26,t.y);
-  x.moveTo(t.x,t.y-26); x.lineTo(t.x,t.y-8); x.moveTo(t.x,t.y+8); x.lineTo(t.x,t.y+26); x.stroke();
+  const t = hand ? hand.tip : aim ?? {x:w/2,y:h/2}, gap = 7 + recoil*18;
+  x.strokeStyle = "#ffb000"; x.lineWidth = 2.5; x.beginPath();
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ x.moveTo(t.x+dx*gap,t.y+dy*gap); x.lineTo(t.x+dx*(gap+11),t.y+dy*(gap+11)); }
+  x.stroke();
 
-  shots = shots.filter(s => (s.life -= .08) > 0);
-  for(const s of shots){ x.fillStyle = `rgba(255,220,80,${s.life})`; x.beginPath(); x.arc(s.q.x,s.q.y,14*(1.5-s.life),0,7); x.fill(); }
-  pops = pops.filter(p => (p.life -= .02) > 0);
-  for(const p of pops) text(p.text, p.x, p.y - (1-p.life)*70, 30, "#ff4d4d");
-
-  gun(t);
-  recoil *= .8;
+  parts = parts.filter(p => (p.life -= .06*step) > 0);
+  for(const p of parts){ p.x += p.vx*step; p.y += p.vy*step; x.globalAlpha = p.life; x.fillStyle = p.color; x.fillRect(p.x-2,p.y-2,4,4); }
+  x.globalAlpha = 1;
+  gun();
+  pops = pops.filter(p => (p.life -= .025*step) > 0);
+  for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
+  recoil *= Math.pow(.82,step); flash *= Math.pow(.6,step);
 }
 </script>
 </body>
