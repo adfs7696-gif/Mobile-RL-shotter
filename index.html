@@ -28,14 +28,14 @@
 <script type="module">
 const VER = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODELS = "https://storage.googleapis.com/mediapipe-models/";
-const BLITZ_MS = 1000;   // wie lange die Taschenlampe pro Schuss leuchtet
+const BLITZ_MS = 20;     // so kurz bleibt die Taschenlampe nach dem Einschalten an
 const EIGENE_HAND = .14; // Mindestgröße: nur Hände nah an der Kamera zählen
 const $ = id => document.getElementById(id);
 const c = $("c"), x = c.getContext("2d"), v = $("v");
 let pose, hands, facing = "environment", mirrored = false;
 let people = [], tracks = [], nextId = 1, lastT = -1, turn = 0;
 let hand = null, handSeen = 0, cocked = false, aim = null, tap = null;
-let recoil = 0, flash = 0, lastShot = 0, torchTimer, parts = [], pops = [], audio, noise;
+let recoil = 0, flash = 0, lastShot = 0, parts = [], pops = [], audio, noise;
 
 function resize(){ c.width = innerWidth; c.height = innerHeight; }
 addEventListener("resize", resize); resize();
@@ -169,6 +169,14 @@ function torch(on){   // nacheinander schalten, damit sich schnelle Schüsse nic
   });
 }
 
+let blitzing = false;
+async function blitz(){   // keine Warteschlange: kein verspätetes Nachblitzen
+  if(blitzing) return;
+  blitzing = true;
+  if(await torch(true)){ await wait(BLITZ_MS); await torch(false); }
+  blitzing = false;
+}
+
 $("test").onclick = async () => {
   $("test").disabled = $("go").disabled = true;
   $("msg").textContent = "Bitte Kamerazugriff erlauben …";
@@ -188,8 +196,8 @@ function shoot(q){
   if(!pose || now - lastShot < 120) return;
   lastShot = now; q = {x:q.x, y:q.y};
   recoil = 1; flash = 1; aim = q;
-  navigator.vibrate?.(60);
-  torch(true); clearTimeout(torchTimer); torchTimer = setTimeout(() => torch(false), BLITZ_MS);
+  navigator.vibrate?.([45,25,18]);   // harter Knall, dann kurzer Nachschlag
+  blitz();
   let hit = false;
   for(const p of people){
     const part = p.list.find(s => {
