@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Kamera-Shooter · Admin</title>
+<style>
+:root{--bg:#0a0e18;--panel:#121829;--line:#ffffff1c;--text:#f2f5fb;--dim:#9aa6bf;--gold:#ffc23c;--red:#ff5a5a;--green:#4fe08c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;border-radius:10px;padding:9px 16px;background:#ffffff14;cursor:pointer;font-weight:600}
+button:hover{background:#ffffff24} button:disabled{opacity:.5}
+.gold{background:var(--gold);color:#1b1204} .gold:hover{background:#ffd068}
+.red{background:#c02b36} .red:hover{background:#d93a46}
+input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0006}
+main,header{max-width:860px;margin:auto;padding:16px}
+header{display:flex;align-items:center;gap:10px}
+header h1{font-size:1.25rem;margin:0;margin-right:auto}
+#gate{max-width:420px;margin:15vh auto;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:18px;text-align:center;display:flex;flex-direction:column;gap:14px}
+#gate h1{margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat b{display:block;font-size:1.7rem} .stat span{color:var(--dim);font-size:.9rem}
+nav{display:flex;gap:6px;margin:16px 0 10px;flex-wrap:wrap}
+nav button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.card{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:8px}
+.card.ban{border-color:#ff5a5a88}
+.info{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+.info b{font-size:1.1rem} .info small{display:block;color:var(--dim)}
+.tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;font-size:.75rem;font-weight:700;vertical-align:2px}
+.tag.r{background:#ff5a5a33;color:var(--red)} .tag.g{background:#4fe08c26;color:var(--green)} .tag.y{background:#ffc23c26;color:var(--gold)}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.empty{color:var(--dim);text-align:center;padding:30px}
+dialog{width:min(440px,94vw);border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--text);padding:20px}
+dialog::backdrop{background:#000b}
+dialog h2{margin:0 0 4px;font-size:1.25rem;overflow-wrap:anywhere}
+dialog label{display:block;margin:14px 0 6px;color:var(--dim)}
+dialog .check{display:flex;gap:10px;align-items:center;color:var(--text)} .check input{width:20px;height:20px}
+.chips{display:flex;gap:6px;flex-wrap:wrap} .chips button{padding:6px 12px;font-size:.9rem}
+.chips button[aria-pressed=true]{background:var(--gold);color:#1b1204}
+.foot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:12px;font-weight:600;width:max-content;max-width:92vw}
+@media (max-width:500px){ .stat b{font-size:1.35rem} .stat span{font-size:.75rem} }
+</style>
+</head>
+<body>
+<div id="gate">
+  <h1>Admin-Bereich</h1>
+  <p id="gmsg">Lädt …</p>
+  <button id="login" class="gold" hidden>Mit Google anmelden</button>
+  <button id="relog" hidden>Anderes Konto</button>
+</div>
+<div id="app" hidden>
+  <header><h1>Kamera-Shooter · Admin</h1><button id="logout">Abmelden</button></header>
+  <main>
+    <div class="stats">
+      <div class="stat"><b id="nall">0</b><span>Konten</span></div>
+      <div class="stat"><b id="nban">0</b><span>Konten gesperrt</span></div>
+      <div class="stat"><b id="nip">0</b><span>IPs gesperrt</span></div>
+    </div>
+    <nav>
+      <button data-tab="alle" aria-pressed="true">Alle Spieler</button>
+      <button data-tab="gesperrt" aria-pressed="false">Gesperrt</button>
+      <button data-tab="ip" aria-pressed="false">IP-Sperren</button>
+    </nav>
+    <input id="search" type="search" placeholder="Suchen: Name, E-Mail oder IP">
+    <p><button id="addip" hidden>＋ IP-Adresse sperren</button></p>
+    <div id="list"></div>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2 id="dtitle"></h2>
+    <div id="ipfield"><label for="ipin">IP-Adresse</label><input id="ipin" autocomplete="off" placeholder="z. B. 203.0.113.7"></div>
+    <label>Dauer</label><div class="chips" id="dur"></div>
+    <div id="daysfield" hidden><label for="days">Anzahl Tage</label><input id="days" type="number" min="1" max="3650" value="14"></div>
+    <label for="reason">Grund (sieht der Spieler)</label>
+    <div class="chips" id="presets"></div>
+    <textarea id="reason" rows="3" maxlength="200"></textarea>
+    <label class="check" id="ipcheck"><input type="checkbox" id="alsoip"><span id="iplabel"></span></label>
+    <p id="derr" style="color:var(--red)"></p>
+    <div class="foot"><button type="button" id="cancel">Abbrechen</button><button type="submit" class="red" id="confirm">Sperren</button></div>
+  </form>
+</dialog>
+<div id="toast" hidden></div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const DAY = 86400000;
+const DURATIONS = [["1 Tag",1],["1 Woche",7],["1 Monat",30],["3 Monate",90],["Für immer",0],["Eigene",-1]];
+const PRESETS = ["Cheaten","Beleidigender Name","Belästigung","Verstoß gegen die Regeln"];
+const gmsg = t => $("gmsg").textContent = t;
+const active = b => !!b && (b.bis === 0 || b.bis > Date.now());
+const date = t => t ? new Date(t).toLocaleString("de-DE", {dateStyle:"medium", timeStyle:"short"}) : "–";
+const until = b => b.bis === 0 ? "für immer" : "bis " + date(b.bis);
+const validIP = ip => /^(\d{1,3}\.){3}\d{1,3}$/.test(ip) && ip.split(".").every(n => +n < 256);
+let toastTimer = 0;
+const toast = t => { $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 3500); };
+// Namen kommen von Spielern: immer als Text einsetzen, nie als HTML
+const el = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; };
+
+async function start(){
+  const config = (await import("./firebase-config.js")).default;
+  const base = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+  const [{initializeApp}, A, F] = await Promise.all(["app","auth","firestore"].map(m => import(base + m + ".js")));
+  const app = initializeApp(config), auth = A.getAuth(app), db = F.getFirestore(app);
+  const provider = new A.GoogleAuthProvider(); provider.setCustomParameters({prompt:"select_account"});
+  const data = {spieler:new Map(), konten:new Map(), bans:new Map(), ipbans:new Map()};
+  let stops = [], tab = "alle", target = null, days = 30;
+  const myIP = await fetch("https://api.ipify.org?format=json").then(r => r.json()).then(j => j.ip).catch(() => "");
+
+  $("login").onclick = () => A.signInWithPopup(auth, provider).catch(e => gmsg("Anmeldung ging nicht (" + (e.code || e.message) + ")."));
+  $("logout").onclick = $("relog").onclick = () => A.signOut(auth);
+
+  A.onAuthStateChanged(auth, async user => {
+    stops.forEach(f => f()); stops = []; Object.values(data).forEach(m => m.clear());
+    $("dlg").close(); $("app").hidden = true; $("gate").hidden = false;
+    $("login").hidden = !!user; $("relog").hidden = true;
+    if(!user) return gmsg("Nur für den Betreiber. Melde dich mit der Admin-E-Mail an.");
+    gmsg("Prüfe Zugriff …");
+    try{ await F.getDocs(F.collection(db, "konten")); }   // die Datenbank-Regeln lassen das nur beim Admin zu
+    catch(e){
+      $("relog").hidden = false;
+      return gmsg(e.code === "permission-denied"
+        ? "Kein Zugriff: " + user.email + " ist nicht als Admin eingetragen (oder die neuen Firestore-Regeln sind noch nicht veröffentlicht)."
+        : "Laden ging nicht (" + (e.code || e.message) + ").");
+    }
+    $("gate").hidden = true; $("app").hidden = false;
+    for(const name of Object.keys(data)) stops.push(F.onSnapshot(F.collection(db, name), snap => {
+      data[name] = new Map(snap.docs.map(d => [d.id, d.data()])); render();
+    }, e => toast("Fehler beim Laden: " + (e.code || e.message))));
+  });
+
+  function players(){
+    const ids = new Set([...data.konten.keys(), ...data.spieler.keys(), ...data.bans.keys()]);
+    return [...ids].map(uid => {
+      const k = data.konten.get(uid) || {}, s = data.spieler.get(uid) || {}, ban = data.bans.get(uid);
+      return {uid, name:s.name || k.name || ban?.name || "", anrede:s.anrede || "", email:k.email || "", ip:k.ip || "", erstellt:k.erstellt, zuletzt:k.zuletzt, ban:active(ban) ? ban : null};
+    }).sort((a,b) => (b.zuletzt || 0) - (a.zuletzt || 0));
+  }
+
+  function card(title, tags, lines, buttons, banned){
+    const c = el("div", banned ? "card ban" : "card"), info = el("div", "info"), acts = el("div", "acts");
+    info.append(el("b", "", title), ...tags.map(([t,cls]) => el("span", "tag " + cls, t)), ...lines.filter(Boolean).map(t => el("small", "", t)));
+    for(const [label, cls, fn] of buttons){ const b = el("button", cls, label); b.type = "button"; b.onclick = fn; acts.append(b); }
+    c.append(info, acts); return c;
+  }
+
+  function render(){
+    const all = players(), ips = [...data.ipbans].filter(([,b]) => active(b)), q = $("search").value.trim().toLowerCase();
+    $("nall").textContent = all.length; $("nban").textContent = all.filter(p => p.ban).length; $("nip").textContent = ips.length;
+    $("addip").hidden = tab !== "ip";
+    let cards;
+    if(tab === "ip"){
+      cards = ips.filter(([ip,b]) => (ip + " " + b.name + " " + b.grund).toLowerCase().includes(q)).map(([ip,b]) =>
+        card(ip, [[until(b), "r"]], ["Grund: " + b.grund, b.name && "Gehört zu @" + b.name],
+          [["Aufheben", "", () => remove(() => F.deleteDoc(F.doc(db, "ipbans", ip)), "IP " + ip + " wieder frei")]], true));
+    }else{
+      cards = all.filter(p => (tab !== "gesperrt" || p.ban) && (p.name + " " + p.anrede + " " + p.email + " " + p.ip).toLowerCase().includes(q)).map(p => {
+        const tags = [];
+        if(p.ban) tags.push(["Gesperrt " + until(p.ban), "r"]);
+        if(p.uid === auth.currentUser.uid) tags.push(["Du", "y"]);
+        if(p.ip && active(data.ipbans.get(p.ip))) tags.push(["IP gesperrt", "r"]);
+        return card(p.name ? "@" + p.name : "(noch kein Name)", tags, [
+          p.email || "E-Mail erscheint nach der nächsten Anmeldung", p.anrede && "Anrede: " + p.anrede,
+          "IP: " + (p.ip || "unbekannt") + " · Zuletzt: " + date(p.zuletzt), p.ban && "Grund: " + p.ban.grund],
+          p.uid === auth.currentUser.uid ? [] : p.ban ? [["Ändern", "", () => open(p)], ["Entbannen", "gold", () => lift(p)]] : [["Bannen", "red", () => open(p)]], !!p.ban);
+      });
+    }
+    $("list").replaceChildren(...(cards.length ? cards : [el("div", "empty", "Nichts gefunden.")]));
+  }
+
+  async function remove(action, done){
+    if(!confirm("Sperre wirklich aufheben?")) return;
+    try{ await action(); toast(done); }catch(e){ toast("Ging nicht (" + (e.code || e.message) + ")"); }
+  }
+  // Entbannen hebt auch die IP-Sperren dieses Spielers auf
+  const lift = p => remove(() => {
+    const batch = F.writeBatch(db);
+    batch.delete(F.doc(db, "bans", p.uid));
+    for(const [ip,b] of data.ipbans) if(b.uid === p.uid) batch.delete(F.doc(db, "ipbans", ip));
+    return batch.commit();
+  }, "@" + p.name + " ist entsperrt");
+
+  function chips(box, items, pressed, onpick){
+    box.replaceChildren(...items.map(([label, value]) => {
+      const b = el("button", "", label); b.type = "button"; b.setAttribute("aria-pressed", value === pressed);
+      b.onclick = () => { [...box.children].forEach(c => c.setAttribute("aria-pressed", c === b && pressed !== undefined)); onpick(value); };
+      return b;
+    }));
+  }
+  function open(p){   // p = Spieler, null = nur eine IP sperren
+    target = p; days = 30;
+    $("dtitle").textContent = p ? (p.name ? "@" + p.name : p.email || "Spieler") + " sperren" : "IP-Adresse sperren";
+    $("ipfield").hidden = !!p; $("ipin").value = ""; $("derr").textContent = ""; $("daysfield").hidden = true;
+    $("reason").value = p?.ban?.grund || "";
+    chips($("dur"), DURATIONS, 30, v => { days = v; $("daysfield").hidden = v !== -1; });
+    chips($("presets"), PRESETS.map(t => [t,t]), undefined, t => $("reason").value = t);
+    $("ipcheck").hidden = !p?.ip;
+    $("alsoip").checked = !!p?.ip && data.ipbans.get(p.ip)?.uid === p.uid;
+    $("iplabel").textContent = "Auch die IP-Adresse sperren (" + (p?.ip || "") + ")";
+    $("dlg").showModal();
+  }
+
+  $("form").onsubmit = async e => {
+    e.preventDefault();
+    const err = t => $("derr").textContent = t;
+    const grund = $("reason").value.trim(), n = days === -1 ? Math.floor(+$("days").value) : days;
+    const ip = target ? ($("alsoip").checked ? target.ip : "") : $("ipin").value.trim();
+    if(!target && !validIP(ip)) return err("Das ist keine gültige IPv4-Adresse.");
+    if(!grund) return err("Bitte gib einen Grund ein.");
+    if(days === -1 && !(n >= 1 && n <= 3650)) return err("Tage: 1 bis 3650.");
+    if(ip && ip === myIP && !confirm("Das ist DEINE eigene IP. Du kannst dann selbst nicht mehr spielen. Trotzdem sperren?")) return;
+    const ban = {bis:n === 0 ? 0 : Date.now() + n*DAY, grund, name:target?.name || "", am:Date.now()};
+    const batch = F.writeBatch(db);
+    if(target){
+      batch.set(F.doc(db, "bans", target.uid), ban);
+      // Haken entfernt: frühere IP-Sperre dieses Spielers aufheben
+      for(const [old,b] of data.ipbans) if(b.uid === target.uid && old !== ip) batch.delete(F.doc(db, "ipbans", old));
+    }
+    if(ip) batch.set(F.doc(db, "ipbans", ip), {...ban, uid:target?.uid || ""});
+    $("confirm").disabled = true;
+    try{ await batch.commit(); $("dlg").close(); toast("Gesperrt " + until(ban)); }catch(x){ err("Ging nicht (" + (x.code || x.message) + ")"); }
+    $("confirm").disabled = false;
+  };
+  $("cancel").onclick = () => $("dlg").close();
+  $("addip").onclick = () => open(null);
+  $("search").oninput = render;
+  document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+    tab = b.dataset.tab; document.querySelectorAll("nav button").forEach(o => o.setAttribute("aria-pressed", o === b)); render();
+  });
+}
+start().catch(e => gmsg("Konnte nicht laden (" + e.message + "). Liegt firebase-config.js im selben Ordner?"));
+</script>
+</body>
+</html>
