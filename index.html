@@ -218,7 +218,7 @@ body.editing #stage{right:calc(330px + var(--right))}
 <div id="skin" class="box" hidden><b class="title">Dein Skin</b><div id="skinrows"></div><button id="skinclose">Fertig</button></div>
 <div id="load"><b id="big">Lädt …</b><div id="bar"><i id="fill"></i></div></div>
 <button id="light">🔦 Licht aus</button>
-<video id="v" playsinline muted hidden></video>
+<video id="v" playsinline muted autoplay disablepictureinpicture style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1"></video>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -1072,15 +1072,19 @@ function text(t,px,py,size,color){
   x.lineWidth = 4; x.strokeStyle = "#000"; x.strokeText(t,px,py); x.fillStyle = color; x.fillText(t,px,py);
 }
 
-let restarting = false;
+let restarting = false, seenTime = -1, seenAt = 0;
+function report(where, e){ console.error(where, e); window.dispatchEvent(new ErrorEvent("error", {message:where + ": " + (e?.message || e)})); }
 async function revive(){
   const t = track0();
   if(!t || restarting || document.hidden) return;
   restarting = true;
-  try{ if(t.readyState === "ended") await camera(); else if(v.paused) await v.play(); }catch{}
+  try{ if(v.paused) await v.play().catch(() => {});
+    const now = performance.now();
+    if(v.currentTime !== seenTime){ seenTime = v.currentTime; seenAt = now; }
+    else if(t.readyState === "ended" || (running && now-seenAt > 800)){ await camera(); seenAt = performance.now() + 1500; } }catch{}
   restarting = false;
 }
-setInterval(revive, 1500); document.addEventListener("visibilitychange", revive);
+setInterval(revive, 200); document.addEventListener("visibilitychange", revive);
 // ---------- Erkennen, Aufgeben, Radar, Killcam ----------
 var foeLook = null, myLook = null, radar = null, lowSaid = false;
 try{ myLook = JSON.parse(localStorage.getItem("ks-look")); }catch{}
@@ -1211,9 +1215,10 @@ function loop(now = before){
   const step = Math.min(3, (now-before)/16.7); before = now;
   if(v.currentTime !== lastT){   // abwechselnd Gegner und Hand: läuft flüssiger
     lastT = v.currentTime;
-    if(IOS ? now - turn >= 100 : turn++ % 2 === 0){ if(IOS) turn = now; findPeople(); if(running && !paused) extras(); }
+    if(IOS ? now - turn >= 100 : turn++ % 2 === 0){ if(IOS) turn = now; try{ findPeople(); if(running && !paused) extras(); }catch(e){ people = []; report("Erkennung", e); } }
   }
   const w = c.width, h = c.height;
+  x.setTransform(1,0,0,1,0,0); x.globalAlpha = 1; x.globalCompositeOperation = "source-over"; x.setLineDash([]);
   x.save();
   az += ((aiming ? W[wp].zoom : 1) - az)*.25;
   quake *= Math.pow(.9,step);
@@ -1251,8 +1256,7 @@ function loop(now = before){
   for(const p of parts){ p.vy += (p.g||0)*step; p.x += p.vx*step; p.y += p.vy*step; x.globalAlpha = Math.min(1,p.life); x.fillStyle = p.color; x.beginPath(); x.arc(p.x,p.y,p.size||2,0,7); x.fill(); }
   x.globalAlpha = 1;
   effects(step);
-  drawRadar();
-  drawLobbed();
+  try{ drawRadar(); drawLobbed(); }catch(e){ radar = null; lobbed = []; report("Radar/Granate", e); }
   gun(step);
   pops = pops.filter(p => (p.life -= .025*step) > 0);
   for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
@@ -1890,7 +1894,7 @@ setInterval(() => {
 // Fehler sichtbar machen
 (() => {
   const show = t => { let e = document.getElementById("err"); if(!e){ e = document.createElement("div"); e.id = "err"; e.onclick = () => e.remove(); document.body.append(e); } e.textContent = "Fehler: " + t; };
-  addEventListener("error", e => e.message && show(e.message));
+  addEventListener("error", e => e.message && show(e.message + (e.lineno ? " (Zeile " + e.lineno + ":" + e.colno + ")" : "")));
   addEventListener("unhandledrejection", e => show(e.reason?.message || e.reason));
   const m = document.getElementById("msg");
   new MutationObserver(() => m.classList.add("info")).observe(m, {childList:true});
