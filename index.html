@@ -227,7 +227,7 @@ body.foeready #palname::after{content:" ✓ Bereit";color:#3ddc7a}
   <div id="settings" class="box" hidden><b>Einstellungen</b>
     <label for="sanrede">So spricht man dich an</label><input id="sanrede" maxlength="20" autocomplete="off">
     <label for="sname">Benutzername</label><input id="sname" maxlength="16" autocomplete="off" autocapitalize="off">
-    <button id="ssave">Speichern</button><button id="logout" class="quiet">Abmelden</button><button id="delete" class="danger">Konto löschen</button>
+    <button id="ssave">Speichern</button><button id="srules" class="quiet">Richtlinien &amp; Datenschutz</button><button id="logout" class="quiet">Abmelden</button><button id="delete" class="danger">Konto löschen</button>
     <span id="smsg"></span><button id="sclose" class="quiet">Schließen</button></div>
   <div id="invite" class="box" hidden><b id="itext"></b><button id="yes">Annehmen</button><button id="no" class="quiet">Ablehnen</button></div><div id="stage"><canvas id="hero"></canvas><div id="pal" hidden><b id="palname"></b><button id="palfr">＋ Als Freund</button></div>
   <button class="plus" style="left:4%">+</button><button class="plus" style="right:4%">+</button></div><div class="lobby">
@@ -1193,8 +1193,20 @@ async function start(){
     };
   }
 
-  $("google").onclick = () => A.signInWithPopup(auth, provider)
-    .catch(e => gmsg("Anmeldung ging nicht (" + e.code + "). Öffne die Seite direkt in Safari oder Chrome."));
+  // In der App blockiert Google das Anmeldefenster, deshalb dort die native Anmeldung
+  const inApp = !!window.Capacitor?.isNativePlatform?.();
+  const native = window.Capacitor?.Plugins?.FirebaseAuthentication;
+  async function nativeCredential(){
+    if(!native) throw new Error("Bitte installiere die neueste Version der App");
+    const res = await native.signInWithGoogle({useCredentialManager:false});
+    return A.GoogleAuthProvider.credential(res.credential?.idToken);
+  }
+  $("google").onclick = async () => {
+    try{
+      if(inApp) await A.signInWithCredential(auth, await nativeCredential());
+      else await A.signInWithPopup(auth, provider);
+    }catch(e){ gmsg("Anmeldung ging nicht (" + (e.code || e.message) + ")." + (inApp ? "" : " Öffne die Seite direkt in Safari oder Chrome.")); }
+  };
   A.onAuthStateChanged(auth, async u => {
     stop?.(); stop = null; invites = []; showInvite(); profile = null; user = u;
     $("settings").hidden = $("add").hidden = true;
@@ -1222,16 +1234,19 @@ async function start(){
     if(!validName(name)) return smsg(NAME_HINT);
     try{ await save(name, anrede); enter(); smsg("Gespeichert ✅"); }catch(e){ smsg(why(e)); }
   };
-  $("logout").onclick = async () => { window.leaveRoom(); await A.signOut(auth); };
+  $("logout").onclick = async () => { window.leaveRoom(); if(inApp) await native?.signOut().catch(() => {}); await A.signOut(auth); };
   $("delete").onclick = async () => {
     if(!armed){ armed = true; $("delete").textContent = "Wirklich? Nochmal tippen"; return smsg("Dein Konto und dein Name werden für immer gelöscht."); }
     disarm();
     try{
-      await A.reauthenticateWithPopup(user, provider);   // Google fragt zur Sicherheit nochmal
+      // Google fragt zur Sicherheit nochmal
+      if(inApp) await A.reauthenticateWithCredential(user, await nativeCredential());
+      else await A.reauthenticateWithPopup(user, provider);
       const inbox = await F.getDocs(F.collection(db, "einladungen", user.uid, "von"));
       const batch = F.writeBatch(db);
       inbox.docs.forEach(d => batch.delete(d.ref));
-      (await F.getDocs(friends())).docs.forEach(d => batch.delete(d.ref)); batch.delete(F.doc(db, "status", user.uid));
+      (await F.getDocs(friends())).docs.forEach(d => { batch.delete(d.ref); batch.delete(F.doc(db, "spieler", d.id, "freunde", user.uid)); });
+      (await F.getDocs(F.collection(db, "anfragen", user.uid, "von"))).docs.forEach(d => batch.delete(d.ref)); batch.delete(F.doc(db, "status", user.uid));
       batch.delete(me()); batch.delete(slot(profile.name));
       window.leaveRoom(); await batch.commit(); await A.deleteUser(user);
     }catch(e){ smsg(why(e)); }
@@ -1319,7 +1334,7 @@ start().catch(e => gmsg("Anmeldung konnte nicht laden (" + e.message + "). Lade 
 <script type="module">
 // Zusatz: Richtlinien-Fenster, Herzschlag bei wenig Leben, Klopfen am Ende, iPhone-Tick beim Schuss
 const LOW = 30;                 // ab so wenig HP beginnt der Herzschlag
-const KEY = "regeln-ok-v1";     // v2 daraus machen = alle müssen neu zustimmen
+const KEY = "regeln-ok-v2";     // Nummer erhöhen = alle müssen neu zustimmen
 const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; };
 
 document.head.append(el(`<style>
@@ -1336,6 +1351,80 @@ document.head.append(el(`<style>
 @keyframes knock{25%{transform:translate(9px,-7px)}75%{transform:translate(-9px,7px)}}
 </style>`));
 
+// Hier eintragen, bevor du veröffentlichst:
+const BETREIBER = "RLShooter TEAM";
+const KONTAKT = "support.shooter@gmail.com";
+const STAND = "26. Dezember 2026";
+
+function showRules(){
+  if(document.getElementById("rulepage")) return;
+  const page = el(`<div id="rulepage"><div><h1>Richtlinien &amp; Datenschutz</h1>
+<p>Stand: ${STAND}. Betreiber: ${BETREIBER}. Kontakt: ${KONTAKT}. Diese Regeln gelten für die Webseite und die App „Kamera-Shooter“.</p>
+
+<h2>1. Das Spiel</h2><p>Kamera-Shooter ist ein kostenloses Spiel. Alle Waffen, Treffer und Verletzungen sind nur auf dem Bildschirm. Es gibt keinen Anspruch darauf, dass das Spiel immer erreichbar oder fehlerfrei ist. Funktionen können geändert oder eingestellt werden, auch Spielstände und Konten können dabei verloren gehen.</p>
+
+<h2>2. Alter</h2><p>Du musst mindestens 16 Jahre alt sein. Jüngere dürfen nur mit Erlaubnis ihrer Eltern spielen.</p>
+
+<h2>3. Sicherheit beim Spielen</h2><ul>
+<li>Du schaust auf den Bildschirm und bewegst dich dabei. Achte immer auf Menschen, Tiere, Möbel und Hindernisse.</li>
+<li>Spiele nie an Straßen, Gleisen, Treppen, Gewässern, in großer Höhe oder beim Fahren (auch nicht auf Fahrrad oder Roller).</li>
+<li>Spiele nicht dort, wo man dich für eine Gefahr halten oder sich bedroht fühlen könnte, zum Beispiel in Schulen, Bahnhöfen, Flughäfen, Läden oder Behörden.</li>
+<li>Befolge Gesetze, Hausrecht und Anweisungen vor Ort.</li></ul>
+
+<h2>4. Gesundheit</h2><p>Das Spiel nutzt Blitze, Taschenlampe, flackernde und wackelnde Bilder, Blut-Effekte, laute und hohe Töne und Vibration. Wenn du Epilepsie hast oder lichtempfindlich bist, spiele nicht. Bei Schwindel, Übelkeit, Kopf- oder Augenschmerzen sofort aufhören. Stelle die Lautstärke nicht zu hoch, besonders mit Kopfhörern. Leuchte niemandem aus der Nähe in die Augen. Mach Pausen.</p>
+
+<h2>5. Andere Menschen und Kamera</h2><ul>
+<li>Richte die Kamera nur auf Personen, die mitspielen oder ausdrücklich einverstanden sind.</li>
+<li>Filme keine Fremden und keine Kinder ohne Erlaubnis der Eltern.</li>
+<li>Bildschirmaufnahmen mit anderen Personen darfst du nur mit deren Erlaubnis weitergeben.</li></ul>
+
+<h2>6. Verhalten und Fairness</h2><ul>
+<li>Kein Cheaten: kein veränderter Code, keine Bots, keine gefälschten Treffer, Leben oder Zeiten.</li>
+<li>Fehler nicht ausnutzen, sondern melden.</li>
+<li>Keine beleidigenden, anstößigen oder irreführenden Namen und Anreden. Gib dich nicht als jemand anderes aus.</li>
+<li>Kein Belästigen mit Einladungen oder Freundschaftsanfragen.</li>
+<li>Keine Angriffe auf das Spiel, die Server oder fremde Konten.</li></ul>
+<p>Bei Verstößen dürfen wir Namen löschen und Konten sperren oder löschen.</p>
+
+<h2>7. Dein Konto</h2><p>Zum Spielen brauchst du ein Google-Konto. Du bist für dein Konto und dein Gerät selbst verantwortlich. Gib sie nicht an Personen weiter, denen du nicht vertraust. Benutzernamen sind einmalig; es gibt keinen Anspruch auf einen bestimmten Namen.</p>
+
+<h2>8. Welche Daten gespeichert werden</h2>
+<p><b>Bei der Anmeldung</b> (Firebase Authentication von Google): E-Mail-Adresse, Name und Profilbild deines Google-Kontos, eine Konto-ID und Anmeldezeiten. Dein Google-Passwort bekommen wir nie.</p>
+<p><b>In unserer Datenbank</b> (Google Firestore):</p><ul>
+<li>Benutzername und Anrede</li>
+<li>deine Freundesliste</li>
+<li>Freundschaftsanfragen (dein Benutzername)</li>
+<li>Einladungen (Benutzername, Raum-Code, Zeitpunkt), bis sie angenommen oder abgelehnt werden</li>
+<li>Online-Status: wann du zuletzt aktiv warst und mit wem du gerade spielst</li></ul>
+<p>Andere angemeldete Spieler können deinen Benutzernamen finden. Freunde sehen, ob du online bist und mit wem du spielst.</p>
+<p><b>Nur auf deinem Gerät:</b> deine Anmeldung, deine Zustimmung zu diesen Regeln und deine Rekorde.</p>
+
+<h2>9. Was an andere Spieler geschickt wird</h2><p>Im Duell verbinden sich die Geräte möglichst direkt. Übertragen werden dein Benutzername und Spielereignisse (bereit, Start, Treffer, Leben, K.O., Granaten). Kamerabild und Ton werden nicht übertragen. Durch die direkte Verbindung kann dein Mitspieler technisch deine IP-Adresse erfahren.</p>
+
+<h2>10. Kamera und Sensoren</h2><p>Das Kamerabild wird auf deinem Gerät ausgewertet, um Personen zu erkennen. Das Spiel speichert es nicht und lädt es nicht hoch. Es findet keine Gesichtserkennung zur Identifizierung statt. Bewegungs- und Lagesensoren werden nur auf dem Gerät genutzt. Die Sprachausgabe kommt von deinem Browser oder Betriebssystem; je nach Stimme kann der vorgelesene Text (auch deine Anrede) dabei an dessen Anbieter gehen.</p>
+
+<h2>11. Dienste von anderen Anbietern</h2><p>Beim Laden und Spielen verbindet sich dein Gerät mit diesen Diensten. Sie erhalten dabei technisch nötige Daten wie IP-Adresse, Zeitpunkt und Geräte- oder Browserangaben:</p><ul>
+<li>GitHub Pages (Webseite) und GitHub (App-Download)</li>
+<li>Google Firebase (Anmeldung und Datenbank)</li>
+<li>Google Fonts (Schriften) und Google Cloud Storage (Erkennungs-Modell)</li>
+<li>jsDelivr (Programmbibliotheken)</li>
+<li>PeerJS (Verbindungsaufbau im Duell, bei Bedarf Weiterleitung)</li></ul>
+<p>Diese Anbieter können Daten auch außerhalb der EU verarbeiten, zum Beispiel in den USA. Es gelten ihre eigenen Datenschutzregeln. Wir verkaufen deine Daten nicht und bauen keine Werbung ein.</p>
+
+<h2>12. Warum wir Daten verarbeiten</h2><p>Damit Anmeldung, Freunde, Einladungen und Duell funktionieren (Art. 6 Abs. 1 b DSGVO) und damit das Spiel sicher und erreichbar bleibt (Art. 6 Abs. 1 f DSGVO).</p>
+
+<h2>13. Löschen und deine Rechte</h2><p>Unter Einstellungen → „Konto löschen“ werden dein Anmeldekonto, Benutzername, Anrede, Online-Status, Freundschaften und an dich gerichtete Anfragen und Einladungen gelöscht. Von dir verschickte, noch offene Anfragen oder Einladungen können beim Empfänger bestehen bleiben; auf Wunsch löschen wir sie. Du hast außerdem das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch. Schreib dafür an ${KONTAKT}. Du kannst dich auch bei einer Datenschutzbehörde beschweren.</p>
+
+<h2>14. Haftung</h2><p>Du spielst auf eigene Verantwortung. Soweit gesetzlich erlaubt, haften wir nicht für Schäden durch die Nutzung des Spiels, zum Beispiel an Geräten, Gegenständen oder durch Stürze, Datenverlust, Akkuverbrauch, Überhitzung, Mobilfunkkosten, Ausfälle oder das Verhalten anderer Spieler.</p>
+<p>Unbeschränkt haften wir bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit und wo das Gesetz es zwingend vorschreibt. Bei leicht fahrlässiger Verletzung wesentlicher Pflichten ist die Haftung auf den typischen, vorhersehbaren Schaden begrenzt.</p>
+<p>Wer durch sein Spielen anderen schadet oder Rechte verletzt, ist dafür selbst verantwortlich.</p>
+
+<h2>15. Änderungen und Recht</h2><p>Wir können diese Regeln ändern. Bei wichtigen Änderungen fragen wir dich erneut um Zustimmung. Es gilt deutsches Recht; zwingende Verbraucherschutzrechte bleiben bestehen. Ist ein Teil unwirksam, gilt der Rest weiter.</p>
+<button>Zurück</button></div></div>`);
+  page.querySelector("button").onclick = () => page.remove();
+  document.body.append(page);
+}
+
 // ---------- Richtlinien ----------
 function askRules(){
   let ok = false;
@@ -1344,25 +1433,16 @@ function askRules(){
   const box = el(`<div id="rules" role="dialog" aria-modal="true"><div>
     <b>Bevor du spielst</b>
     <span>Bitte lies die <a href="#" id="showrules">Richtlinien</a>.</span>
-    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox">Ich habe sie gelesen und halte mich daran.</label>
+    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox">Ich habe sie gelesen, stimme zu und bin mindestens 16 oder habe die Erlaubnis meiner Eltern.</label>
     <button disabled>Ja</button></div></div>`);
   const check = box.querySelector("input"), yes = box.querySelector("button");
   check.onchange = () => yes.disabled = !check.checked;
   yes.onclick = () => { try{ localStorage.setItem(KEY, "1"); }catch{} box.remove(); };
-  box.querySelector("#showrules").onclick = e => {
-    e.preventDefault();
-    const page = el(`<div id="rulepage"><div><h1>Richtlinien</h1>
-<h2>Fair spielen</h2><ul><li>Nicht cheaten: kein veränderter Code, keine Bots, keine Tricks, um Treffer, Leben oder Zeit zu fälschen.</li><li>Fehler nicht ausnutzen, sondern melden.</li></ul>
-<h2>Andere respektieren</h2><ul><li>Ziele nur auf Personen, die mitspielen oder einverstanden sind. Filme keine Fremden.</li><li>Keine Beleidigungen oder anstößigen Benutzernamen.</li><li>Niemanden mit Einladungen nerven.</li></ul>
-<h2>Sicherheit</h2><ul><li>Achte beim Laufen auf deine Umgebung. Nicht an Straßen, Treppen oder Gewässern spielen.</li><li>Spiele nicht dort, wo sich andere bedroht fühlen könnten, zum Beispiel in Schulen, Bahnhöfen oder Läden.</li><li>Das Spiel hat Blut-Effekte, Blitzlicht und Wackeln. Bei Unwohlsein aufhören.</li></ul>
-<h2>Konto und Daten</h2><ul><li>Gespeichert werden deine Google-Anmeldung, dein Benutzername und deine Anrede (bei Firebase).</li><li>Das Kamerabild wird auf deinem Handy ausgewertet und vom Spiel nicht hochgeladen.</li><li>Du kannst dein Konto in den Einstellungen löschen.</li></ul>
-<h2>Bei Verstößen</h2><p>Wer gegen die Richtlinien verstößt, kann gesperrt werden.</p><button>Zurück</button></div></div>`);
-    page.querySelector("button").onclick = () => page.remove();
-    document.body.append(page);
-  };
+  box.querySelector("#showrules").onclick = e => { e.preventDefault(); showRules(); };
   document.body.append(box);
 }
 addEventListener("playername", askRules);
+document.getElementById("srules").onclick = showRules;
 askRules();
 
 // ---------- Töne ----------
