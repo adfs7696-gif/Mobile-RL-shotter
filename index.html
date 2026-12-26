@@ -425,7 +425,7 @@ function receive(m){
   else if(m.t === "ko"){ kos++; foeHp = 0; say("K.O.!"); }
   else if(m.t === "stop") endRound(false);
   else if(m.t === "hit" && !dead){
-    me = Math.max(0, me - m.dmg); hurt = 1; navigator.vibrate?.(250);
+    me = Math.max(0, me - m.dmg); hurt = 1; navigator.vibrate?.(600);
     send({t:"hp", hp:me});
     if(!me){
       dead = true; deaths++; send({t:"ko"}); koEffect();
@@ -606,6 +606,7 @@ function hud(now){
   $("hammo").textContent = reloading ? "…" : ammo; $("wname").textContent = wp; $("hbar").style.width = me + "%"; $("hbar").style.background = me > 50 ? "#8ee04a" : me > 25 ? "#ffb000" : "#ff3b30";
   $("fire").style.setProperty("--a", (reloading ? Math.min(1,(now-reloadAt)/W[wp].load) : ammo/W[wp].mag)*360 + "deg");
   for(const k in nades) $(k).style.opacity = nades[k] ? 1 : .35;
+  if(rattle) rattle.style.display = wp === "Sprayer" ? "block" : "none";
   $("nfrag").textContent = nades.frag; $("nmolo").textContent = nades.molo;
   $("nsmoke").textContent = nades.smoke; $("nflash").textContent = nades.flash;
   window.hpNow = me; window.hudSeen = performance.now();
@@ -615,10 +616,10 @@ function hud(now){
 // ---------- Schuss ----------
 const DAMAGE = {Kopf:34, "Körper":12, Arm:7, Bein:7, Hand:4, "Fuß":4};
 let ammo = 8, reloading = false, kos = 0;
-const W = { Pistole:{mag:8,delay:230,mult:1,kick:1,n:1,spread:0,load:1200,zoom:1.5,buzz:[120,25,60],len:120,fat:30},
-  Sniper:{mag:4,delay:1500,mult:3,kick:1.9,n:1,spread:0,load:2600,zoom:3.5,buzz:[450,50,200],len:250,fat:26},
-  Shotgun:{mag:5,delay:850,mult:.7,kick:1.5,n:8,spread:70,load:1900,zoom:1.3,buzz:[220,30,100],len:190,fat:44},
-  Sprayer:{mag:35,delay:80,mult:.6,kick:.45,n:1,spread:30,load:1700,zoom:1.5,buzz:[35],len:150,fat:36} };
+const W = { Pistole:{mag:8,delay:230,mult:1,kick:1,n:1,spread:0,load:1200,zoom:1.5,buzz:[600],len:120,fat:30},
+  Sniper:{mag:4,delay:1500,mult:3,kick:1.9,n:1,spread:0,load:2600,zoom:3.5,buzz:[1400],len:250,fat:26},
+  Shotgun:{mag:5,delay:850,mult:.7,kick:1.5,n:8,spread:70,load:1900,zoom:1.3,buzz:[850],len:190,fat:44},
+  Sprayer:{mag:35,delay:80,mult:.6,kick:.45,n:1,spread:30,load:1700,zoom:1.5,buzz:[200],len:150,fat:36} };
 let wp = "Pistole", aiming = false, az = 1, paused = 0, nades = {frag:2, smoke:2, flash:2, molo:1}, clouds = [], holding = 0, loadTimer = 0, reloadAt = 0;
 function reload(){
   reloading = true; reloadAt = performance.now(); click(.15,1200); click(W[wp].load/2000,900); click(W[wp].load/1000-.15,2400); clearTimeout(loadTimer);
@@ -707,7 +708,9 @@ $("test").onclick = async () => {
 function shoot(q){
   const now = performance.now(), g = W[wp];
   if(!running || paused || dead || reloading || now - lastShot < g.delay) return;
-  lastShot = now; recoil = g.kick; flash = 1;
+  lastShot = now; recoil = g.kick*(wp === "Sprayer" ? 2.4 : 1.7); flash = 1; quake = Math.max(quake, Math.min(1.2, g.kick*.8));
+  $("ghud").animate([{transform:`translateY(${g.kick*30}px)`},{transform:`translateY(${-g.kick*7}px)`},{transform:"none"}], 180);
+  beep(75,38,.16+g.kick*.08,1.5,"square");
   if(navigator.vibrate) navigator.vibrate(g.buzz);
   ammo--; if(!ammo) reload(); blitz();
   tracers.push({ax:c.width/2+40, ay:c.height*.68, bx:q.x, by:q.y, life:1});
@@ -783,7 +786,26 @@ function beep(from, to, dur, vol, type="sine", at=0, wet=0){
   o.type = type; o.frequency.setValueAtTime(from,t); o.frequency.exponentialRampToValueAtTime(to,t+dur);
   out(o,vol,dur,at,wet);
 }
+const playback = () => { if(navigator.audioSession) navigator.audioSession.type = "playback"; };
+playback(); addEventListener("pointerdown", playback, true);
+// ---------- iPhone: Rüttelabzug für den Sprayer ----------
+// iOS klickt, wenn der Finger über die Mitte eines Schalters gleitet. Darum liegt beim
+// Sprayer ein unsichtbarer Schalter auf FIRE, dessen Mitte ständig die Seite wechselt.
+let rattle = null;
+if(!("vibrate" in Navigator.prototype) && matchMedia("(pointer:coarse)").matches){
+  rattle = document.createElement("input"); rattle.type = "checkbox"; rattle.id = "rattle"; rattle.setAttribute("switch","");
+  rattle.style.cssText = "position:absolute;left:50%;top:50%;margin:0;opacity:.01;z-index:2;display:none;touch-action:none;transform:translate(-50%,-50%) scale(4)";
+  $("fire").style.overflow = "hidden"; $("fire").append(rattle);
+  let side = 1, last = 0;
+  rattle.addEventListener("click", e => e.stopPropagation());
+  rattle.addEventListener("touchmove", e => {
+    const now = performance.now(); if(now-last < 70) return; last = now; side = -side;
+    const f = $("fire").getBoundingClientRect();
+    rattle.style.left = (e.targetTouches[0].clientX - f.left - $("fire").clientLeft + side*9) + "px";
+  }, {passive:true});
+}
 function shotSound(){
+  if(!("vibrate" in Navigator.prototype)){ beep(190,55,.11,1.8,"square"); nz(1,.08,300,70); }
   const [body, len, low, wet] = {Pistole:[2600,.2,170,.25], Sniper:[3500,.6,120,.9], Shotgun:[1800,.42,95,.5], Sprayer:[3200,.09,210,.1]}[wp];
   nz(.9,.05,2500,6000,"highpass"); nz(1,len,body,200,"lowpass",0,wet); beep(low,35,len,1,"sine"); beep(low*2,60,len*.5,.3,"square");
   if(wp === "Shotgun"){ nz(.3,.05,1500,900,"bandpass",.45); nz(.3,.05,2200,1200,"bandpass",.6); }
@@ -822,7 +844,7 @@ function detonate(g){
   quake = 1.4; rings.push({x:X,y:Y,life:1,col:"#fff3c0"},{x:X,y:Y,life:.7,col:"#ff7a1a"}); scorch.push({x:X,y:Y,life:1});
   nz(1.6,1.8,5000,60,"lowpass",0,.9); beep(95,20,1.3,1.6); beep(52,18,1.8,1.2,"triangle"); nz(.9,.08,3000,8000,"highpass");
   for(let i=0;i<14;i++) nz(.2,.05,1000+Math.random()*3000,600,"bandpass",.25+Math.random()*.9,.3);   // Trümmer
-  navigator.vibrate?.([250,50,150]); $("white").animate([{opacity:.45},{opacity:0}], 260);
+  navigator.vibrate?.([800,40,500]); $("white").animate([{opacity:.45},{opacity:0}], 260);
   for(let i=0;i<34;i++) booms.push({x:X, y:Y, vx:(Math.random()-.5)*12, vy:(Math.random()-.65)*10, r:12+Math.random()*28, life:1});
   for(let i=0;i<90;i++){ const a = Math.random()*7, v = 5+Math.random()*20; parts.push({x:X, y:Y, vx:Math.cos(a)*v, vy:Math.sin(a)*v-5, g:.6, size:1.5+Math.random()*4, life:1.5, color:["#ffcf4a","#ff5a1f","#2b2b2b"][i%3]}); }
   harm(X,Y,big*.3,90,"Splitter!");
@@ -924,7 +946,7 @@ addEventListener("pointerdown", e => { if(e.target.closest?.("button") && !e.tar
 for(const k of ["frag","smoke","flash","molo"]){
   const b = $(k); let start = null;
   const off = () => { start = arm = null; b.classList.remove("hold"); };
-  b.onpointerdown = e => { if(!nades[k] || paused || dead) return; b.setPointerCapture(e.pointerId); start = e; b.classList.add("hold"); arm = {k, to:center()}; };
+  b.onpointerdown = e => { if(!nades[k] || paused || dead) return; if(!b.querySelector("label")) b.setPointerCapture(e.pointerId); start = e; b.classList.add("hold"); arm = {k, to:center()}; };
   b.onpointermove = e => { if(start && arm) arm.to = Math.hypot(e.clientX-start.clientX, e.clientY-start.clientY) < 30 ? center() : {x:e.clientX, y:e.clientY}; };
   b.onpointerup = () => { if(start && arm) throwIt(k, arm.to); off(); };
   b.onpointercancel = off;
@@ -1408,9 +1430,18 @@ if(!native && matchMedia("(pointer:coarse)").matches){
   setInterval(() => pad.style.display = running() ? "block" : "none", 150);
 }
 
+if(!native && matchMedia("(pointer:coarse)").matches){
+  for(const id of ["fire","aim","up","down","frag","smoke","flash","molo"]){
+    const b = document.getElementById(id); if(getComputedStyle(b).position === "static") b.style.position = "relative";
+    const l = el(`<label style="position:absolute;inset:0;border-radius:inherit;overflow:hidden"><input type="checkbox" switch style="opacity:0;pointer-events:none"></label>`);
+    l.firstChild.addEventListener("click", ev => ev.stopPropagation());   // sonst zählt jeder Tipp doppelt
+    b.append(l);
+  }
+}
+
 // ---------- iPhone: Störungen im Spiel blockieren ----------
 for(const type of ["contextmenu","selectstart","gesturestart","dblclick","touchmove","beforeinput"])
-  addEventListener(type, e => { if(running() && e.cancelable) e.preventDefault(); }, {passive:false, capture:true});
+  addEventListener(type, e => { if(running() && e.cancelable && e.target.id !== "rattle") e.preventDefault(); }, {passive:false, capture:true});
 document.head.append(el(`<style>canvas,button,label{-webkit-touch-callout:none;-webkit-user-select:none}</style>`));
 </script>
 <script>
