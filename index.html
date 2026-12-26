@@ -162,6 +162,7 @@ body.foeready #palname::after{content:" ✓ Bereit";color:#3ddc7a}
 #white{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:11}
 #pmenu{position:fixed;inset:0;z-index:13;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:#000a}#pmenu[hidden]{display:none}
 </style>
+<style>.nade b{display:block;font-size:.8rem;line-height:1;pointer-events:none}#ghud .top b,.life b,.gunbox b{background:#0006!important}</style>
 </head>
 <body>
 <button id="splash" onclick="this.classList.add('off')">
@@ -174,17 +175,17 @@ body.foeready #palname::after{content:" ✓ Bereit";color:#3ddc7a}
   <button id="nickok" hidden>Los geht's</button>
 </div></div>
 <canvas id="c"></canvas>
-<div id="ghud"><div class="top"><button id="pause">⏸</button><b id="htime"></b></div><div class="life"><b id="hhp"></b><i><u id="hbar"></u></i></div>
-<div class="gunbox"><b id="hammo"></b><small id="wname"></small><button id="up">▲</button><button id="down">▼</button></div>
-<button id="aim" class="round">AIM</button><button id="fire" class="round">FIRE</button><button id="smoke" class="nade"></button><button id="flash" class="nade"></button></div>
+<div id="ghud"><div class="top"><button id="pause"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M9 5v14M15 5v14"/></svg></button><b id="htime"></b></div><div class="life"><b id="hhp"></b><i><u id="hbar"></u></i></div>
+<div class="gunbox"><b id="hammo"></b><small id="wname"></small><button id="up"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M5 15l7-7 7 7"/></svg></button><button id="down"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M5 9l7 7 7-7"/></svg></button></div>
+<button id="aim" class="round">AIM</button><button id="fire" class="round">FIRE</button><button id="smoke" class="nade"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><rect x="7" y="9" width="10" height="12" rx="3"/><path d="M9 9V6h6v3M15 6l4 2v5M7 14h10"/></svg><b id="nsmoke">2</b></button><button id="flash" class="nade"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/><circle cx="12" cy="12" r="2"/></svg><b id="nflash">2</b></button></div>
 <div id="white"></div><div id="pmenu" hidden><button id="resume">Weiter</button><button id="quit">Runde beenden</button></div>
 <div id="turn">📱↻<br>Dreh dein Handy quer</div>
 <button id="flip">Kamera wechseln</button>
 <button id="round">Lobby</button>
-<div id="start"><button id="gear" aria-label="Einstellungen">⚙️</button>
+<div id="start"><button id="gear" aria-label="Einstellungen"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
   <div id="add" class="box" hidden><b class="title">Freunde</b><input id="friend" maxlength="17" placeholder="Benutzername" autocomplete="off" autocapitalize="off">
     <div class="pair"><button id="fadd">Anfrage senden</button><button id="send">In Gruppe einladen</button></div><span id="amsg"></span><div id="flist"></div><button id="aclose" class="quiet">Schließen</button></div>
-  <button id="fopen">👥 Freunde</button>
+  <button id="fopen">Freunde</button>
   <div id="settings" class="box" hidden><b>Einstellungen</b>
     <label for="sanrede">So spricht man dich an</label><input id="sanrede" maxlength="20" autocomplete="off">
     <label for="sname">Benutzername</label><input id="sname" maxlength="16" autocomplete="off" autocapitalize="off">
@@ -572,7 +573,7 @@ function hud(now){
   medkit(now);
   $("hhp").textContent = "❤ " + me; $("htime").textContent = Math.floor(left/60) + ":" + String(left%60).padStart(2,"0");
   $("hammo").textContent = reloading ? "…" : ammo; $("wname").textContent = wp; $("hbar").style.height = me + "%";
-  $("smoke").textContent = "💨 " + nades.smoke; $("flash").textContent = "✴️ " + nades.flash;
+  $("nsmoke").textContent = nades.smoke; $("nflash").textContent = nades.flash;
   window.hpNow = me; window.hudSeen = performance.now();
   if(!left) endRound(true);
 }
@@ -837,9 +838,9 @@ function loop(now = before){
     gr.addColorStop(0,"rgba(190,195,200,.85)"); gr.addColorStop(1,"rgba(190,195,200,0)"); x.globalAlpha = Math.min(1,(p.end-nowT)/1500); x.fillStyle = gr; x.fillRect(X-R,Y-R,R*2,R*2); }
   x.globalAlpha = 1;
   if(aiming && wp === "Sniper" && running){ const R = h*.42; x.fillStyle = "#000"; x.beginPath(); x.rect(0,0,w,h); x.arc(w/2,h/2,R,0,7,true); x.fill();
-    x.strokeStyle = "#000"; x.lineWidth = 2; x.beginPath(); x.moveTo(w/2-R,h/2); x.lineTo(w/2+R,h/2); x.moveTo(w/2,h/2-R); x.lineTo(w/2,h/2+R); x.stroke(); }
+    x.fillStyle = "#ff2d2d"; x.beginPath(); x.arc(w/2,h/2,2.5,0,7); x.fill(); }
   const t = {x:w/2,y:h/2}, gap = 7 + recoil*18;
-  x.strokeStyle = "#ffb000"; x.lineWidth = 2.5; x.beginPath();
+  x.strokeStyle = "#ffffffdd"; x.lineWidth = 2; x.beginPath(); if(!(aiming && wp === "Sniper"))
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ x.moveTo(t.x+dx*gap,t.y+dy*gap); x.lineTo(t.x+dx*(gap+11),t.y+dy*(gap+11)); }
   x.stroke();
 
@@ -1048,7 +1049,7 @@ async function start(){
     try{
       const all = (await F.getDocs(friends())).docs;
       const asks = (await F.getDocs(F.collection(db, "anfragen", user.uid, "von"))).docs;
-      $("fopen").textContent = asks.length ? "👥 Freunde (" + asks.length + " neu)" : "👥 Freunde";
+      $("fopen").textContent = asks.length ? "Freunde (" + asks.length + " neu)" : "Freunde";
       if($("add").hidden) return;
       const rows = await Promise.all(all.map(async d => {
         let st = null; try{ st = (await F.getDoc(F.doc(db, "status", d.id))).data(); }catch{}
