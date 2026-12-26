@@ -7,6 +7,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Kamera-Shooter</title>
+<script>
+// In der App: Vibration über das Handy selbst
+(() => { const P = window.Capacitor?.Plugins; if(!P?.Haptics) return; let t = [];
+  Object.defineProperty(Navigator.prototype, "vibrate", {configurable:true, value: p => { t.forEach(clearTimeout); t = []; let at = 0;
+    [].concat(p).forEach((ms,i) => { if(i%2 === 0 && ms) t.push(setTimeout(() => P.Haptics.vibrate({duration:ms}), at)); at += ms; }); return true; }});
+  P.StatusBar?.hide();
+})();
+</script>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#0c151b;color:#fff;font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}
   canvas{display:block;width:100%;height:100%;touch-action:none}
@@ -1459,6 +1467,11 @@ document.head.append(el(`<style>canvas,button,label{-webkit-touch-callout:none;-
 #fstip{position:fixed;left:50%;top:56px;transform:translateX(-50%);z-index:30;width:min(320px,86vw);padding:12px;border-radius:10px;background:#10181ef2;border-bottom:3px solid #ffb000;text-align:center}
 </style>
 <button id="fs" type="button" aria-label="Vollbild">⛶</button>
+<style>
+#fs{left:calc(50% - 130px)!important;top:calc(22px + env(safe-area-inset-top,0px))!important;width:auto!important;min-width:44px;height:44px!important;padding:0 14px!important;font-size:1.1rem!important;touch-action:manipulation}
+#fstip{inset:0!important;transform:none!important;width:auto!important;display:grid;place-items:center;overflow:auto;background:#060a0ef2!important;text-align:left}
+#fstip>div{max-width:440px;padding:14px}#fstip li{margin:6px 0}
+</style>
 <script>
 (() => {
   const d = document, root = d.documentElement, btn = d.getElementById("fs");
@@ -1468,8 +1481,9 @@ document.head.append(el(`<style>canvas,button,label{-webkit-touch-callout:none;-
   function tip(){
     if(d.getElementById("fstip")) return;
     const e = d.createElement("div"); e.id = "fstip";
-    e.textContent = "Dieser Browser erlaubt hier kein Vollbild. Am iPhone: in Safari auf „Teilen“, dann „Zum Home-Bildschirm“ und das Spiel von dort öffnen.";
-    d.body.append(e); setTimeout(() => e.remove(), 6000);
+    e.innerHTML = '<div><b>So bekommst du Vollbild</b><ol><li>In Safari auf <b>Teilen</b> tippen (Quadrat mit Pfeil, eventuell unter „…“)</li><li><b>Zum Home-Bildschirm</b> wählen</li><li>Falls gefragt: <b>Als Web-App öffnen</b> anlassen</li><li>Das Spiel über das <b>neue Symbol</b> starten</li></ol><button type="button">Verstanden</button></div>';
+    e.querySelector("button").onclick = () => e.remove();
+    d.body.append(e);
   }
   async function enter(manual){
     if(active()) return;
@@ -1477,9 +1491,51 @@ document.head.append(el(`<style>canvas,button,label{-webkit-touch-callout:none;-
     try{ await request.call(root, {navigationUI:"hide"}); await screen.orientation?.lock?.("landscape"); }
     catch{ if(manual && !active()) tip(); }
   }
+  if(!request) btn.textContent = "⛶ Vollbild";
   btn.onclick = () => active() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : enter(true);
   // automatisch beim Starten
   addEventListener("click", e => { if(e.target.closest?.("#splash, #go")) enter(false); }, true);
+})();
+</script>
+<style>
+.lobby{background:linear-gradient(160deg,#1b1d22f5,#0b0c0ff5)!important;border:1px solid #d9b56a66!important;border-radius:18px!important;box-shadow:0 24px 60px #000b,inset 0 1px #fff1!important}
+#start h1,#gate h1,#splash h1{background:linear-gradient(180deg,#fff3d1,#d9b56a 55%,#9a7433);-webkit-background-clip:text;background-clip:text;color:transparent!important;letter-spacing:.06em}
+.lobby .row span{border:1px solid #d9b56a40!important}
+.lobby input:checked+span{background:#d9b56a!important;color:#14100a!important}
+#go,#result button,#dlbox button{background:linear-gradient(180deg,#f3d690,#b98d3e)!important;color:#181208!important;border:0!important;letter-spacing:.08em;box-shadow:0 8px 24px #b98d3e55!important}
+#dl{position:fixed;z-index:12;top:calc(10px + env(safe-area-inset-top,0px));right:calc(72px + env(safe-area-inset-right,0px));width:48px;height:48px;padding:0;border-radius:50%;background:#14161aee;color:#e9c97f;border:1px solid #d9b56a88}
+body.ingame #dl{display:none}
+#msg:empty{display:none!important}
+#dlbox{position:fixed;inset:0;z-index:31;overflow:auto;background:#07080af5;color:#eee;padding:18px;text-align:left}
+#dlbox>div{max-width:520px;margin:auto}#dlbox li{margin:7px 0}
+#dlbox a{display:block;margin:10px 0;padding:14px;border:1px solid #d9b56a;border-radius:12px;color:#f3d690;text-align:center;text-decoration:none}
+#dlbox button{padding:10px 22px;border-radius:10px}
+</style>
+<script>
+(() => {
+  const d = document, start = d.getElementById("start");
+  if(!start || window.Capacitor?.isNativePlatform?.()) return;
+  // Adresse der Downloads aus der GitHub-Pages-Adresse ableiten
+  const owner = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "";
+  const repo = location.pathname.split("/").filter(x => x && !x.endsWith(".html"))[0] || location.hostname;
+  const file = n => owner ? `https://github.com/${owner}/${repo}/releases/latest/download/${n}` : n;
+  const GUIDE = {
+    apk:["Android","KameraShooter.apk",["Datei herunterladen und öffnen","Wenn gefragt: <b>Installation aus dieser Quelle erlauben</b>","<b>Installieren</b> tippen. Die APK ist schon signiert","Kamera erlauben und spielen"]],
+    ipa:["iPhone","KameraShooter.ipa",["Am <b>PC oder Mac</b>: Sideloadly von sideloadly.io installieren (Windows braucht iTunes und iCloud von Apples Webseite)","Die IPA auf dem Computer herunterladen","iPhone per Kabel anschließen und <b>Vertrauen</b> tippen","IPA in Sideloadly ziehen, Apple-ID eingeben, <b>Start</b>. Das Signieren passiert dabei von selbst","iPhone: Einstellungen → Allgemein → VPN &amp; Geräteverwaltung → deiner Apple-ID vertrauen","Einstellungen → Datenschutz &amp; Sicherheit → <b>Entwicklermodus</b> an","Automatisch erneuern: in Sideloadly die Auto-Aktualisierung anlassen. Der Computer muss dafür ab und zu an und im selben WLAN sein, sonst läuft die App nach 7 Tagen ab"]]
+  };
+  const btn = d.createElement("button"); btn.id = "dl"; btn.type = "button"; btn.setAttribute("aria-label","App herunterladen");
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>';
+  start.append(btn);
+  function show(key){
+    d.getElementById("dlbox")?.remove();
+    const g = GUIDE[key], e = d.createElement("div"); e.id = "dlbox";
+    e.innerHTML = "<div>" + (g ? `<h2>${g[0]}</h2><a href="${file(g[1])}" download>${g[1]} herunterladen</a><ol>${g[2].map(x => `<li>${x}</li>`).join("")}</ol>`
+      : `<h2>Als App spielen</h2><a href="#" data-k="apk">Android (APK)</a><a href="#" data-k="ipa">iPhone (IPA)</a>`) + `<button type="button">${g ? "Zurück" : "Schließen"}</button></div>`;
+    e.querySelectorAll("[data-k]").forEach(a => a.onclick = ev => { ev.preventDefault(); show(a.dataset.k); });
+    e.querySelector("button").onclick = () => g ? show() : e.remove();
+    d.body.append(e);
+  }
+  btn.onclick = () => show();
 })();
 </script>
 </body>
