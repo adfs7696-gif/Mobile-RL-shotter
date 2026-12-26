@@ -167,9 +167,9 @@ body.editing #stage{right:calc(330px + var(--right))}
 </style>
 </head>
 <body>
-<button id="splash" onclick="this.classList.add('off')">
-<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="18" stroke-dasharray="14 8"/><path d="M50 2v28M50 70v28M2 50h28M70 50h28"/></svg>
-<h1>Kamera-Shooter</h1><span>Tippe zum Starten</span></button>
+<video id="lade" src="Ladebildchen.mp4" preload="auto" playsinline muted style="position:fixed;inset:0;width:100%;height:100%;background:#000;z-index:45"></video>
+<style>#lade{object-fit:cover}@media (orientation:portrait){#lade{object-fit:contain}}</style>
+
 <div id="gate"><div class="lobby"><h1>Kamera-Shooter</h1><h2 id="gtitle">Einen Moment …</h2><p id="gmsg">Lädt …</p>
   <button id="google" hidden>Weiter mit Google</button>
   <ul id="vorteile" hidden><li><b>Schon dabei?</b> Du wirst sofort angemeldet.</li><li><b>Neu hier?</b> Dein Konto entsteht automatisch, du wählst nur noch deinen Namen.</li><li><b>Beim nächsten Mal</b> bleibst du auf diesem Gerät angemeldet.</li></ul>
@@ -2273,7 +2273,7 @@ body.mock #brandx{text-shadow:0 0 18px #ff2a3c99}
 #result>div{padding:24px 40px;border:1px solid #ff455088;border-radius:16px;background:linear-gradient(#20263a,#0b0d15);box-shadow:0 0 50px #ff455055;animation:pop .35s ease-out}
 @keyframes pop{from{transform:scale(.8);opacity:0}}
 </style>
-<video id="lade" src="Ladebildchen.mp4" preload="auto" playsinline muted hidden style="position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:45"></video>
+
 <div id="netz" hidden style="position:fixed;inset:0;z-index:46;text-align:center;padding-top:calc(24px + env(safe-area-inset-top,0px));background:#0006">
 <i style="display:block;margin:0 auto 14px;width:44px;height:44px;border-radius:50%;border:5px solid #ffffff33;border-top-color:#ff2323;animation:dreh .9s linear infinite"></i>
 <b style="color:#ff2323;font-size:1.5rem;text-shadow:0 2px 6px #000">Du hast kein Internet.<br>Überprüfe deine Internetverbindung.</b></div>
@@ -2308,12 +2308,13 @@ body.mock #brandx{text-shadow:0 0 18px #ff2a3c99}
     if(weg && netz.hidden){ netz.hidden = v.hidden = false; v.pause(); if(v.readyState) v.currentTime = 0; }
     else if(!weg && !netz.hidden){ netz.hidden = v.hidden = true; if(!ingame) window.lade("kurz"); }
   }, 500);
-  document.getElementById("splash").addEventListener("click", () => {
+  // fertig erst, wenn Lobby oder Anmeldung bereit ist
+  const seite = new Promise(ok => { const t = setInterval(() => { const g = id => document.getElementById(id);
+    if(g("gate").style.display === "none" || !g("google").hidden || !g("nickok").hidden || !g("other").hidden || !g("banned").hidden){ clearInterval(t); ok(); } }, 100); });
     const base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14", m = "https://storage.googleapis.com/mediapipe-models/";
     const get = u => fetch(u).then(r => r.blob());
     window.lade(1, Promise.allSettled([import(base+"/vision_bundle.mjs"), get(base+"/wasm/vision_wasm_internal.js"), get(base+"/wasm/vision_wasm_internal.wasm"),
-      get(m+"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"), get(m+"hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"), document.fonts.ready]));
-  }, {once:true});
+      get(m+"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"), get(m+"hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"), document.fonts.ready, seite]));
 })();
 </script>
 </body>
