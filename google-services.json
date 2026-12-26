@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1076478659448",
+    "project_id": "shooter-game-26a4a",
+    "storage_bucket": "shooter-game-26a4a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1076478659448:android:f46fe5d6e451ae87f4168d",
+        "android_client_info": {
+          "package_name": "de.kamerashooter.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1076478659448-qqguqbnv727ulvbjt7kl9gkago6lsnbh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "de.kamerashooter.app",
+            "certificate_hash": "9aac11990756eb58ea0c016f062c97a11d02ea10"
+          }
+        },
+        {
+          "client_id": "1076478659448-7e9lmvmopartmedbuka78ngmq8nt3478.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAFGhNsUGeXRbBaOBPLlzjHeNqcsyv2T2M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1076478659448-7e9lmvmopartmedbuka78ngmq8nt3478.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
