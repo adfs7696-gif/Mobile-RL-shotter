@@ -1853,5 +1853,87 @@ setInterval(() => {
   start.append(btn);
 })();
 </script>
+
+<style>
+/* NEUE-LOBBY */
+:root{--gold:#ff4550}
+#start{background:radial-gradient(ellipse 45% 55% at 45% 60%,#4a0c14cc,transparent 70%),linear-gradient(#171a22 0,#12141b 62%,#08090d 62.3%,#050608)!important}
+#scene .far,#scene .near,#scene i,#scene .beam{display:none}
+#skinopen,#gear{display:none!important}
+#nav{display:flex;gap:4px;margin-right:auto;background:#0a0d16dd;border:1px solid #ffffff1f;border-radius:14px;padding:4px}
+.topbar #nav button{border:0;background:none;min-height:36px;padding:4px 12px}
+.topbar #nav button:first-child{background:linear-gradient(#e0202c,#8c0c14);box-shadow:0 0 16px #ff3b3b77}
+#left{position:absolute;left:calc(14px + var(--left));top:70px;bottom:12px;width:230px;overflow:auto;display:flex;flex-direction:column;gap:10px;z-index:2}
+.card{flex:none;text-align:left;background:#11141ee8;border:1px solid #ffffff1f;border-radius:14px;padding:10px 14px}
+.card small{display:block;color:#9aa6bf;text-transform:uppercase;letter-spacing:.1em}
+.card b{font:700 1.15rem var(--head)}
+.tri{display:flex;justify-content:space-between;text-align:center;margin-top:6px}
+.xp{height:6px;background:#fff2;border-radius:3px;margin:6px 0;overflow:hidden}.xp i{display:block;height:100%;background:#ffb000}
+@media (orientation:landscape){#stage{left:250px!important}}
+#start>.lobby{border-top-color:#ff3b3b!important}
+#go{background:linear-gradient(#ff3b3b,#b70f1b)!important;color:#fff!important;box-shadow:0 0 28px #ff3b3b99!important}
+#go:disabled{background:#2a2f40!important;box-shadow:none!important}
+.row input:checked+span{background:linear-gradient(#ff4550,#b70f1b)!important;border-color:#ff8088!important;color:#fff!important}
+#fs{top:auto;bottom:10px}
+#info{position:fixed;inset:0;z-index:9;background:#07090ff2;overflow:auto;padding:24px;text-align:center;font-size:1.3rem}
+@media (orientation:portrait){#left{display:none}#nav button{font-size:.85rem}.topbar .brand{display:none!important}}
+@media (max-height:500px){#left{gap:6px;top:62px}.card{padding:6px 10px}.topbar .brand{font-size:.85rem}.topbar .brand::before{display:none}}
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), start = $("start"), bar = start.querySelector(".topbar");
+  const KEY = "ks-stats";
+  let s = {runden:0,kos:0,siege:0,sek:0,xp:0};
+  try{ Object.assign(s, JSON.parse(localStorage.getItem(KEY))); }catch{}
+  const save = () => { try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch{} };
+  const zeit = () => Math.floor(s.sek/3600) + "h " + Math.floor(s.sek%3600/60) + "m";
+  const level = () => 1 + Math.floor(s.xp/1000);
+
+  const nav = document.createElement("div"); nav.id = "nav";
+  nav.innerHTML = '<button data-a="lobby">⌂ Lobby</button><button data-a="shop">🛒 Skins</button><button data-a="stats">📊 Stats</button><button data-a="set">⚙ Einstellungen</button>';
+  bar.insertBefore(nav, $("fopen"));
+  const left = document.createElement("div"); left.id = "left"; start.append(left);
+
+  function draw(){
+    const solo = document.querySelector("[name=mode]:checked").value === "solo";
+    const online = document.querySelectorAll("#flist .friend.on").length;
+    const html = `<button class="card" data-a="help"><small>Anleitung</small><b>So spielst du →</b></button>
+      <button class="card" data-a="stats"><small>Deine Stats</small><div class="tri"><span>K.O.<br><b>${s.kos}</b></span><span>Siege<br><b>${s.siege}</b></span><span>Zeit<br><b>${zeit()}</b></span></div></button>
+      <button class="card" data-a="friends"><small>Freunde</small><b>${online ? "● " + online + " online" : "Freunde öffnen →"}</b></button>
+      <button class="card" data-a="stats"><small>Season Pass</small><b>Level ${level()}</b><div class="xp"><i style="width:${s.xp%1000/10}%"></i></div>${s.xp%1000} / 1000 XP</button>
+      <button class="card" data-a="mode"><small>Modus (tippen zum Wechseln)</small><b>${solo ? "⌖ Solo-Jagd" : "⚔ Duell"}</b></button>`;
+    if(left.dataset.h !== html){ left.dataset.h = html; left.innerHTML = html; }
+  }
+  function overlay(title, body){
+    $("info")?.remove();
+    const d = document.createElement("div"); d.id = "info";
+    d.innerHTML = `<h2>${title}</h2>${body}<p><button>Schließen</button></p>`;
+    d.querySelector("button").onclick = () => d.remove(); document.body.append(d);
+  }
+  start.addEventListener("click", e => {
+    const a = e.target.closest("[data-a]")?.dataset.a;
+    if(!a) return;
+    if(a === "lobby"){ $("info")?.remove(); $("skinclose").click(); $("aclose").click(); $("settings").hidden = true; }
+    if(a === "shop") $("skinopen").click();
+    if(a === "set") $("gear").click();
+    if(a === "friends") $("fopen").click();
+    if(a === "mode") document.querySelector(`[name=mode][value=${document.querySelector("[name=mode]:checked").value === "solo" ? "duel" : "solo"}]`).click();
+    if(a === "stats") overlay("Deine Stats", `<p>Runden: ${s.runden}<br>K.O.: ${s.kos}<br>Duell-Siege: ${s.siege}<br>Spielzeit: ${zeit()}<br>Level: ${level()} (${s.xp} XP)</p>`);
+    if(a === "help") overlay("So spielst du", "<p>Ziele mit dem Fadenkreuz und tippe zum Schießen.<br>Tippe auf die Munition, um die Waffe zu wechseln.<br>Medikits: hinlaufen, ducken, Kamera kurz verdecken.</p>");
+    draw();
+  });
+
+  setInterval(() => { if(document.body.classList.contains("ingame") && $("pmenu").hidden){ s.sek++; if(s.sek%10 === 0) save(); } }, 1000);
+  new MutationObserver(() => {
+    const t = $("msg").textContent, solo = t.match(/K\.O\.: (\d+)/), duo = t.match(/Du (\d+) : (\d+) Gegner/);
+    if(!solo && !duo) return;
+    s.runden++; s.kos += +(solo || duo)[1];
+    if(duo && t.startsWith("Zeit vorbei") && +duo[1] > +duo[2]) s.siege++;
+    s.xp += Math.round(+(document.querySelector("#result h2")?.textContent.replace(/\D/g,"") || 0)/10);
+    save(); draw();
+  }).observe($("msg"), {childList:true});
+  setInterval(draw, 1000); draw();
+})();
+</script>
 </body>
 </html>
