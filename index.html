@@ -52,6 +52,7 @@ h1,h2{font-family:var(--head);margin:0}
 #banned dl{margin:0;text-align:left;background:#0006;border-radius:12px;padding:12px} #banned dt{color:var(--dim)} #banned dd{margin:0 0 8px;font-size:1.3rem;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text} #banned dd:last-child{margin:0}
 #banned .small{font-size:1rem;color:var(--dim)}
 @media (max-height:500px){ #banned{padding:8px} #banned>div{width:min(560px,100%);gap:6px;padding:12px} #banned h1{font-size:1.4rem} #banned p{font-size:1rem} #banned dd{font-size:1.1rem;margin-bottom:4px} #banned dl{padding:8px 12px} #banned button{padding:7px} }
+#settings>#adminlink{width:auto;align-self:center;font-size:.75rem;color:var(--dim);opacity:.45;text-decoration:none;padding:4px 8px}
 #hello{position:fixed;left:50%;top:calc(64px + var(--top));transform:translateX(-50%);z-index:12;width:max-content;max-width:90vw;padding:10px 18px;border-radius:14px;background:var(--gold);color:#1b1204;font-weight:700;font-size:1.2rem;pointer-events:none}
 #load{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center;background:var(--bg);font:700 2rem var(--head);z-index:5}
 #load.count{background:#0007;font-size:6rem;color:var(--gold)} #load.count #bar{display:none}
@@ -182,7 +183,7 @@ body.editing #stage{right:calc(330px + var(--right))}
     <label for="sanrede">So spricht man dich an</label><input id="sanrede" maxlength="20" autocomplete="off">
     <label for="sname">Benutzername</label><input id="sname" maxlength="16" autocomplete="off" autocapitalize="off">
     <button id="ssave">Speichern</button><button id="srules" class="quiet">Richtlinien &amp; Datenschutz</button><button id="logout" class="quiet">Abmelden</button><button id="delete" class="danger">Konto löschen</button>
-    <span id="smsg"></span><button id="sclose" class="quiet">Schließen</button></div>
+    <span id="smsg"></span><button id="sclose" class="quiet">Schließen</button><a id="adminlink" href="admin.html" hidden>Admin-Panel</a></div>
   <div id="invite" class="box" hidden><b id="itext"></b><button id="yes">Annehmen</button><button id="no" class="quiet">Ablehnen</button></div><div id="stage"><canvas id="hero"></canvas><div id="pal" hidden><b id="palname"></b><button id="palfr">＋ Als Freund</button></div>
   <button class="plus" style="left:4%">+</button><button class="plus" style="right:4%">+</button></div><div class="lobby">
   <p id="msg">Ziele mit dem Fadenkreuz und tippe zum Schießen. Medikits liegen am Boden: hinlaufen, ducken, Kamera kurz mit der Hand verdecken.</p>
@@ -1400,7 +1401,9 @@ async function start(){
   const disarm = () => { armed = false; $("delete").textContent = "Konto löschen"; };
   $("gear").onclick = () => {
     if(!profile) return;
-    disarm(); smsg(""); $("sanrede").value = profile.anrede; $("sname").value = profile.name;
+    disarm(); smsg("");
+    // nur für das Admin-Konto sichtbar (die Rechte selbst prüft die Datenbank); in der App geht die Anmeldung dort nicht
+    $("adminlink").hidden = inApp || user.email !== "support.shooter@gmail.com"; $("sanrede").value = profile.anrede; $("sname").value = profile.name;
     $("add").hidden = true; $("settings").hidden = false;
   };
   $("sclose").onclick = () => $("settings").hidden = true;
