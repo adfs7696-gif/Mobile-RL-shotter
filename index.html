@@ -26,6 +26,14 @@
   button{font:700 1.05rem system-ui;border:0;border-radius:8px;padding:12px 20px;background:#ffb000;color:#0c151b}
   #round{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));right:12px;display:none;opacity:.8}
   #flip{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;display:none;opacity:.8}
+  #start{background:radial-gradient(ellipse at 30% 40%,#5a3a1c 0,#17232c 45%,#070b0e 100%)!important;gap:20px}
+  .lobby{background:#0b1116d9;border:1px solid #ffffff1f;border-radius:20px;padding:20px;box-shadow:0 20px 60px #000a;gap:12px}
+  h1{font-size:2.2rem;letter-spacing:-.02em} h2{color:#ffc36b}
+  .row span{min-width:52px;background:#ffffff0d;border-color:transparent}
+  .row input:checked+span{background:#ffb000;border-color:#ffb000;color:#14110a}
+  #go{background:linear-gradient(#ffc93c,#f08a00);color:#1b1205;font-size:1.6rem;padding:16px;border-radius:14px;box-shadow:0 6px 0 #8a4c00}
+  #test{background:transparent;color:#ffffffaa;font-size:.85rem}
+  .plus{border-radius:50%;top:38%}
 </style>
 </head>
 <body>
@@ -35,16 +43,16 @@
 <div id="start"><div id="stage"><canvas id="hero"></canvas>
   <button class="plus" style="left:4%">+</button><button class="plus" style="right:4%">+</button></div><div class="lobby">
   <h1>Kamera-Shooter</h1>
-  <p id="msg">Ziele mit dem Fadenkreuz und tippe zum Schießen. Medikits sammelst du, indem du sie antippst.</p>
+  <p id="msg">Ziele mit dem Fadenkreuz und tippe zum Schießen. Medikits liegen am Boden: hinlaufen, ducken, Kamera kurz mit der Hand verdecken.</p>
   <h2>Modus</h2>
   <div class="row"><label><input type="radio" name="mode" checked><span>Solo-Jagd</span></label><label><input type="radio" name="mode" disabled><span>Duell, bald</span></label></div>
-  <h2>Rundenzeit in Minuten</h2>
-  <div class="row"><label><input type="radio" name="min" value="3"><span>3</span></label><label><input type="radio" name="min" value="4"><span>4</span></label><label><input type="radio" name="min" value="5" checked><span>5</span></label><label><input type="radio" name="min" value="6"><span>6</span></label><label><input type="radio" name="min" value="16"><span>16</span></label><label><input type="radio" name="min" value="18"><span>18</span></label><label><input type="radio" name="min" value="20"><span>20</span></label></div>
+  <h2>Wie lange dauert die Runde?</h2>
+  <div class="row"><label><input type="radio" name="min" value="3"><span>3 Min</span></label><label><input type="radio" name="min" value="4"><span>4 Min</span></label><label><input type="radio" name="min" value="5" checked><span>5 Min</span></label><label><input type="radio" name="min" value="6"><span>6 Min</span></label><label><input type="radio" name="min" value="16"><span>16 Min</span></label><label><input type="radio" name="min" value="18"><span>18 Min</span></label><label><input type="radio" name="min" value="20"><span>20 Min</span></label></div>
   <button id="go">Runde starten</button>
   <button id="test">Licht und Vibration testen</button>
 </div></div>
 <div id="load"><b id="big">Lädt …</b><div id="bar"><i id="fill"></i></div></div>
-<button id="light">Licht: Auto</button>
+<button id="light">🔦 Licht aus</button>
 <video id="v" playsinline muted hidden></video>
 
 <script type="module">
@@ -77,6 +85,7 @@ async function countdown(){
 $("go").onclick = async () => {
   $("go").disabled = true;
   window.speechSynthesis?.speak(new SpeechSynthesisUtterance(""));   // Stimme freischalten
+  for(const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) E?.requestPermission?.().catch(() => {});   // iPhone fragt nach Bewegungssensoren
   $("load").style.display = "flex"; $("load").className = ""; $("big").textContent = "Lädt …";
   try{
     await step(10);
@@ -177,36 +186,83 @@ function startRound(){
 }
 function endRound(finished){
   running = false; med = null; lamp = false; torch(false);
-  $("light").style.display = "none"; lightMode = "auto"; $("light").textContent = "Licht: Auto";
+  $("light").style.display = "none"; $("light").textContent = "🔦 Licht aus";
   $("start").style.display = "flex"; $("flip").style.display = $("round").style.display = "none"; $("go").disabled = false;
   $("msg").textContent = `${finished ? "Zeit vorbei!" : "Runde beendet."} K.O.: ${kos}, Medikits: ${medCount}`;
   if(finished) say("Zeit vorbei! " + kos + " mal K.O.");
 }
+// Lage und Schritte des Handys
+let ori = null, px = 0, py = 0, lastStep = 0, covered = 0, lightAvg = 100;
+const rad = Math.PI/180;
+function basis(){
+  const a = ori.alpha*rad, b = ori.beta*rad, g = ori.gamma*rad, {sin:S, cos:C} = Math;
+  const X = [C(a)*C(g)-S(a)*S(b)*S(g), S(a)*C(g)+C(a)*S(b)*S(g), -C(b)*S(g)], Y = [-S(a)*C(b), C(a)*C(b), S(b)];
+  const F = [-(C(a)*S(g)+S(a)*S(b)*C(g)), -(S(a)*S(g)-C(a)*S(b)*C(g)), -C(b)*C(g)];
+  const neg = v => v.map(n => -n), turn = screen.orientation?.angle ?? window.orientation ?? 0;
+  const [R,U] = turn === 90 ? [neg(Y),X] : turn === 270 || turn === -90 ? [Y,neg(X)] : [X,Y];
+  return {R,U,F};
+}
+addEventListener("deviceorientation", e => { if(e.beta !== null) ori = e; });
+addEventListener("devicemotion", e => {
+  const a = e.accelerationIncludingGravity, now = performance.now();
+  if(!running || !ori || !a?.x || now-lastStep < 380 || Math.hypot(a.x,a.y,a.z) < 11.6) return;
+  lastStep = now;
+  const F = basis().F, l = Math.hypot(F[0],F[1]);
+  if(l > .2){ px += F[0]/l*.6; py += F[1]/l*.6; }   // ein Schritt nach vorn
+});
+function spawn(now){
+  const a = Math.random()*Math.PI*2, r = 1.8 + Math.random()*1.8;   // 3 bis 6 Schritte, auch hinter dir
+  med = {x:px+Math.cos(a)*r, y:py+Math.sin(a)*r, until:now+40000};
+  say("Ein Medikit liegt bereit");
+}
+function handOver(){   // Kamera verdeckt: fast einfarbig und plötzlich dunkler
+  m2.drawImage(v,0,0,160,90);
+  const p = m2.getImageData(0,0,160,90).data; let sum = 0, sq = 0, n = 0;
+  for(let i=0;i<p.length;i+=32){ const l = p[i]*.3+p[i+1]*.6+p[i+2]*.1; sum += l; sq += l*l; n++; }
+  const mean = sum/n, flat = Math.sqrt(Math.max(0,sq/n-mean*mean)) < 22, yes = flat && mean < lightAvg*.65;
+  if(!yes) lightAvg = lightAvg*.9 + mean*.1;
+  return yes;
+}
+function kit(cx,cy,k){
+  x.fillStyle = "#0007"; x.beginPath(); x.ellipse(cx,cy+k*.5,k*1.1,k*.3,0,0,7); x.fill();
+  x.fillStyle = "#b9c0c6"; x.fillRect(cx-k,cy,k*2,k*.5);
+  x.fillStyle = "#fff"; x.beginPath(); x.moveTo(cx-k,cy); x.lineTo(cx-k*.7,cy-k*.6); x.lineTo(cx+k*.7,cy-k*.6); x.lineTo(cx+k,cy); x.fill();
+  x.fillStyle = "#e8323c"; x.fillRect(cx-k*.12,cy-k*.52,k*.24,k*.44); x.fillRect(cx-k*.36,cy-k*.37,k*.72,k*.15);
+}
+function medkit(now){
+  const w = c.width, h = c.height;
+  if(!med){ if(now > nextMed) spawn(now); return; }
+  if(now > med.until){ med = null; nextMed = now+6000; return; }
+  let near = true, hint = "";
+  if(ori){
+    const {R,U,F} = basis(), rel = [med.x-px, med.y-py, -1.3], dot = v => v[0]*rel[0]+v[1]*rel[1]+v[2]*rel[2];
+    const dist = Math.hypot(rel[0],rel[1]), depth = dot(F), f = Math.max(w,h)*.8;
+    near = dist < 1;
+    const sx = w/2 + dot(R)/depth*f, sy = h/2 - dot(U)/depth*f;
+    const seen = depth > .3 && sx > 0 && sx < w && sy > 0 && sy < h;
+    if(seen) kit(sx, sy, Math.min(90, .22*f/depth));
+    const where = seen ? "" : depth < 0 ? " · hinter dir" : dot(R) < 0 ? " · links" : " · rechts";
+    hint = near ? "Ducken und Kamera kurz mit der Hand verdecken" : `Medikit ${Math.ceil(dist/.6)} Schritte${where}${!seen && !where.includes("hinter") ? " / unten" : ""}`;
+  }else{ kit(w*.3, h*.68, 34); hint = "Zum Heilen die Kamera kurz verdecken"; }
+  text(hint, w/2, 80, 16, "#fff");
+  if(near && handOver()){
+    covered ||= now;
+    if(now-covered > 350){ me = Math.min(100,me+25); ammo = 8; reloading = false; medCount++; med = null; covered = 0; nextMed = now+15000; say("Geheilt"); }
+  }else{ covered = 0; if(!near) handOver(); }
+}
+function panel(px,py,w,h){ x.fillStyle = "#0b1014cc"; x.beginPath(); x.roundRect ? x.roundRect(px,py,w,h,12) : x.rect(px,py,w,h); x.fill(); }
 function hud(now){
   const w = c.width, h = c.height, left = Math.max(0, Math.ceil((endAt-now)/1000));
   if(left === 60 && !said.a){ said.a = 1; say("Noch eine Minute"); }
   if(left === 10 && !said.b){ said.b = 1; say("Noch zehn Sekunden"); }
-  text(Math.floor(left/60) + ":" + String(left%60).padStart(2,"0"), w/2, 46, 38, "#ff3b3b");
-  if(!med && now > nextMed) med = {x:w*(.12+Math.random()*.76), y:h*(.25+Math.random()*.35), until:now+7000};
-  if(med && now > med.until){ med = null; nextMed = now + 12000 + Math.random()*20000; }
-  if(med){
-    const r = 28 + Math.sin(now/150)*3;
-    x.fillStyle = "#fff"; x.beginPath(); x.roundRect?.(med.x-r, med.y-r, r*2, r*2, 8) ?? x.rect(med.x-r, med.y-r, r*2, r*2); x.fill();
-    x.fillStyle = "#e8323c"; x.fillRect(med.x-6, med.y-18, 12, 36); x.fillRect(med.x-18, med.y-6, 36, 12);
-  }
-  // Leiste unten
-  const y = h - 44;
-  x.fillStyle = "#000a"; x.fillRect(8, y, Math.min(230,w*.36), 36); x.fillRect(w-138, y, 130, 36);
-  x.fillStyle = "#3ccf6e"; x.fillRect(14, y+24, (Math.min(230,w*.36)-12)*me/100, 6);
-  text("HP " + me, 46, y+19, 15, "#fff"); text("K.O. " + kos, Math.min(230,w*.36)-30, y+19, 15, "#fff");
-  text(reloading ? "Lädt nach …" : "●".repeat(ammo), w-73, y+24, reloading ? 15 : 17, "#ffb000");
+  panel(w/2-62, 10, 124, 46);
+  text(Math.floor(left/60) + ":" + String(left%60).padStart(2,"0"), w/2, 45, 32, "#ff4b4b");
+  medkit(now);
+  const bw = Math.min(230,w*.34), y = h-58;
+  panel(10,y,bw,48); text("❤ " + me, 46, y+22, 17, "#fff"); text("K.O. " + kos, bw-34, y+22, 17, "#ffd23c");
+  x.fillStyle = "#ffffff22"; x.fillRect(22,y+32,bw-24,8); x.fillStyle = me > 35 ? "#3ddc7a" : "#ff4b4b"; x.fillRect(22,y+32,(bw-24)*me/100,8);
+  panel(w-140,y,130,48); text(reloading ? "Lädt …" : ammo + " / 8", w-75, y+32, 22, "#ffd23c");
   if(!left) endRound(true);
-}
-function takeMed(px,py){
-  if(!med || Math.hypot(px-med.x, py-med.y) > 50) return false;
-  me = Math.min(100, me+25); ammo = 8; reloading = false; medCount++; med = null;
-  nextMed = performance.now() + 12000 + Math.random()*20000;
-  say("Medikit eingesammelt"); return true;
 }
 
 // ---------- Schuss ----------
@@ -268,24 +324,19 @@ function torch(on){   // nacheinander schalten, damit sich schnelle Schüsse nic
   });
 }
 
-let lamp = false, since = 0, checked = 0, lightMode = "auto";
+let lamp = false, flashing = false;
+const setTorch = on => track0().applyConstraints({advanced:[{torch:on}]}).catch(() => {});
 $("light").onclick = async () => {
-  lightMode = {auto:"an", an:"aus", aus:"auto"}[lightMode];
-  lamp = lightMode === "an";
+  lamp = !lamp;
   const ok = await hasTorch() && await torch(lamp);
-  $("light").textContent = ok ? "Licht: " + {auto:"Auto", an:"An", aus:"Aus"}[lightMode] : "Licht nicht verfügbar";
+  if(!ok) lamp = false;
+  $("light").textContent = ok ? (lamp ? "🔦 Licht an" : "🔦 Licht aus") : "Licht nicht verfügbar";
 };
-function nightLight(now){   // dunkel: Licht an, hell: aus
-  if(lightMode !== "auto" || now - checked < 400 || facing !== "environment") return;
-  checked = now;
-  m2.drawImage(v,0,0,160,90);
-  const p = m2.getImageData(0,0,160,90).data; let sum = 0;
-  for(let i=0;i<p.length;i+=16) sum += p[i]*.3 + p[i+1]*.6 + p[i+2]*.1;
-  const light = sum / (p.length/16);
-  const change = lamp ? light > 150 : light < 70;
-  if(!change){ since = 0; return; }
-  if(!since) since = now;
-  if(now - since > 1500){ lamp = !lamp; since = 0; torch(lamp); }   // erst nach 1,5 s, kein Flackern
+async function blitz(){   // kurzer Blitz pro Schuss, wenn das Dauerlicht aus ist
+  if(lamp || flashing) return;
+  flashing = true;
+  const an = setTorch(true); await wait(15); const aus = setTorch(false);
+  await an; await aus; await setTorch(false); flashing = false;
 }
 
 $("test").onclick = async () => {
@@ -308,7 +359,7 @@ function shoot(q){
   lastShot = now; q = {x:q.x, y:q.y};
   recoil = 1; flash = 1;
   navigator.vibrate?.([70,20,30]);   // harter Knall, dann kurzer Nachschlag
-  ammo--; if(!ammo) reload();
+  ammo--; if(!ammo) reload(); blitz();
   let hit = false, head = false;
   for(const p of people){
     const part = p.list.find(s => {
@@ -330,7 +381,7 @@ function shoot(q){
     parts.push({...q, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:1, color:hit ? "#ff4038" : "#ffd866"}); }
 }
 
-c.addEventListener("pointerdown", e => { if(!takeMed(e.clientX,e.clientY)) shoot({x:c.width/2,y:c.height/2}); });   // Schuss immer in die Mitte
+c.addEventListener("pointerdown", () => shoot({x:c.width/2,y:c.height/2}));   // Schuss immer in die Mitte
 addEventListener("keydown", e => { if(e.code === "Space" && !e.repeat) shoot({x:c.width/2,y:c.height/2}); });
 $("round").onclick = () => endRound(false);
 $("flip").onclick = async () => {
@@ -419,7 +470,6 @@ function loop(now = before){
   gun(step);
   pops = pops.filter(p => (p.life -= .025*step) > 0);
   for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
-  nightLight(now);
   if(running) hud(performance.now());
   recoil *= Math.pow(.78,step); flash *= Math.pow(.6,step);
 }
@@ -432,28 +482,38 @@ cam.position.set(0,1.25,5.4); cam.lookAt(0,1.05,0);
 scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x302018, 1.6), hero);
 for(const [color,px] of [[0xffffff,3],[0xff3b3b,-4]]){ const l = new THREE.DirectionalLight(color,2.2); l.position.set(px,3,px > 0 ? 3 : -2); scene.add(l); }
 const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:.7});
-const skin = mat(0xc89270), cloth = mat(0x4d5a3a), vest = mat(0x24291f), black = mat(0x15171a), pants = mat(0x3a3a33);
-function add(geo,m,x,y,z,rx=0,rz=0){ const o = new THREE.Mesh(geo,m); o.position.set(x,y,z); o.rotation.set(rx,0,rz); hero.add(o); }
-const cap = (r,l) => new THREE.CapsuleGeometry(r,l,6,12), box = (a,b,c) => new THREE.BoxGeometry(a,b,c);
-for(const k of [-1,1]){
-  add(cap(.14,.66),pants,k*.19,.55,0,0,k*.07); add(box(.24,.18,.4),black,k*.23,.09,.06);
-  add(box(.2,.2,.12),vest,k*.22,.6,.12);
-  add(cap(.11,.3),cloth,k*.46,1.38,.02,0,k*.35);
+const skin = mat(0xc99474), jacket = mat(0x59663f), vest = mat(0x2b3127), black = mat(0x14171a), pants = mat(0x4a4436), hair = mat(0x2e1f16), tan = mat(0x8c7447);
+function add(geo,m,x,y,z,rx=0,rz=0){ const o = new THREE.Mesh(geo,m); o.position.set(x,y,z); o.rotation.set(rx,0,rz); hero.add(o); return o; }
+const box = (a,b,c) => new THREE.BoxGeometry(a,b,c), ball = r => new THREE.SphereGeometry(r,24,18);
+function limb(a,b,r1,r2,m){   // Gliedmaße von Punkt a nach Punkt b
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
+  const o = add(new THREE.CylinderGeometry(r2,r1,d.length(),16),m,0,0,0);
+  o.position.copy(A).addScaledVector(d,.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+  add(ball(r1),m,...a); add(ball(r2),m,...b);
 }
-add(cap(.1,.34),cloth,-.42,1.08,.2,-1,.5); add(cap(.1,.34),cloth,.38,1.08,.2,-1.2,-.6);
-add(cap(.3,.34),cloth,0,1.33,0); add(box(.58,.5,.46),vest,0,1.34,.05); add(box(.5,.6,.24),black,0,1.36,-.34);
-for(const k of [-1,0,1]) add(box(.15,.18,.08),cloth,k*.18,1.2,.31);
-add(box(.56,.1,.42),black,0,1.03,0);
-add(new THREE.SphereGeometry(.2,24,16),skin,0,1.9,0);
-add(new THREE.SphereGeometry(.245,24,12,0,Math.PI*2,0,Math.PI*.52),vest,0,1.94,0);
-add(box(.34,.08,.06),black,0,1.92,.19);
-add(box(.9,.14,.1),black,0,1.08,.45,0,.3); add(box(.12,.3,.08),black,.02,.93,.45,0,.3); add(box(.35,.07,.07),black,.55,1.27,.45,0,.3);
-add(box(.14,.14,.14),skin,-.24,.98,.45); add(box(.14,.14,.14),skin,.2,1.13,.45);
-add(new THREE.CylinderGeometry(.75,.85,.08,40),black,0,-.05,0);
+for(const k of [-1,1]){
+  limb([k*.13,1.02,0],[k*.23,.58,.02],.115,.085,pants); limb([k*.23,.58,.02],[k*.3,.16,0],.085,.065,pants);
+  add(box(.16,.17,.3),black,k*.31,.09,.06); add(box(.15,.13,.08),tan,k*.23,.57,.1); add(box(.16,.2,.1),tan,k*.2,.84,.1);
+}
+add(box(.38,.14,.24),black,0,1.04,0);
+limb([0,1.08,0],[0,1.48,0],.18,.24,jacket);
+add(box(.38,.36,.14),vest,0,1.34,.17); for(const k of [-1,0,1]) add(box(.1,.13,.06),tan,k*.12,1.22,.26);
+add(box(.34,.46,.18),tan,0,1.34,-.27);
+limb([-.29,1.52,0],[-.4,1.2,.08],.09,.065,jacket); limb([-.4,1.2,.08],[-.14,1.12,.34],.065,.05,skin);
+limb([.29,1.52,0],[.42,1.24,.06],.09,.065,jacket); limb([.42,1.24,.06],[.2,1.34,.34],.065,.05,skin);
+add(ball(.06),black,-.12,1.12,.36); add(ball(.06),black,.19,1.34,.36);
+limb([0,1.54,0],[0,1.66,0],.07,.065,skin); add(ball(.155),skin,0,1.79,.01).scale.set(1,1.12,1);
+for(const k of [-1,1]){ add(ball(.022),black,k*.055,1.8,.155); add(box(.065,.014,.02),hair,k*.056,1.84,.155); }
+add(box(.035,.06,.05),skin,0,1.765,.165); add(box(.08,.014,.02),hair,0,1.715,.148);
+add(new THREE.SphereGeometry(.19,28,14,0,Math.PI*2,0,Math.PI*.47),vest,0,1.85,0); add(new THREE.TorusGeometry(.187,.016,8,40),black,0,1.865,0,Math.PI/2);
+const gun = new THREE.Group(); hero.add(gun);
+for(const [w,h,d,x,y] of [[.46,.11,.07,0,0],[.34,.04,.04,.38,.02],[.2,.09,.06,-.32,-.02],[.07,.2,.05,.06,-.14],[.06,.13,.05,-.14,-.11],[.14,.05,.04,0,.08]]){ const o = new THREE.Mesh(box(w,h,d),black); o.position.set(x,y,0); gun.add(o); }
+gun.position.set(0,1.23,.38); gun.rotation.z = .55;
+add(new THREE.CylinderGeometry(.62,.7,.07,48),black,0,-.03,0); add(new THREE.TorusGeometry(.63,.012,8,60),mat(0xffb000),0,.01,0,Math.PI/2);
 r.setAnimationLoop(t => {
   const w = cv.clientWidth, h = cv.clientHeight; if(!w || !h) return;   // nur in der Lobby zeichnen
   if(cv.width !== Math.round(w*r.getPixelRatio())){ r.setPixelRatio(Math.min(2,devicePixelRatio)); r.setSize(w,h,false); cam.aspect = w/h; cam.updateProjectionMatrix(); }
-  hero.rotation.y = Math.sin(t/2200)*.6; hero.position.y = Math.sin(t/700)*.012;
+  hero.rotation.y = -.28; hero.scale.y = 1 + Math.sin(t/800)*.004;   // steht still und atmet
   r.render(scene,cam);
 });
 </script>
