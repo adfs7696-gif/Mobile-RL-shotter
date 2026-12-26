@@ -39,20 +39,34 @@
   #link{font-size:.75rem;word-break:break-all;opacity:.7;user-select:text;-webkit-user-select:text}
   #gate{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;background:#0c151b}
   #gate .lobby{width:min(340px,90vw)}
-  #nick{font:700 1.1rem system-ui;padding:12px;border-radius:8px;border:2px solid #ffffff44;background:#ffffff0d;color:#fff;text-align:center;user-select:text;-webkit-user-select:text}
+  #gate input,.box input{font:700 1.1rem system-ui;padding:12px;border-radius:8px;border:2px solid #ffffff44;background:#ffffff0d;color:#fff;text-align:center;user-select:text;-webkit-user-select:text}
+  #gear{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:10px;padding:10px 14px;background:#ffffff1f;color:#fff;z-index:2}
+  .box{position:fixed;top:calc(64px + env(safe-area-inset-top,0px));right:10px;width:min(300px,86vw);max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;background:#0b1116;border:1px solid #ffffff33;border-radius:16px;z-index:8}
+  .box[hidden]{display:none}
+  #invite{left:50%;right:auto;transform:translateX(-50%);border-color:#ffb000;z-index:9}
+  .quiet{background:#ffffff1f;color:#fff} .danger{background:#e8323c;color:#fff}
   #who{color:#ffc36b;font-weight:700}
 </style>
 </head>
 <body>
 <div id="gate"><div class="lobby"><h1>Kamera-Shooter</h1><p id="gmsg">Lädt …</p>
   <button id="google" hidden>Mit Google anmelden</button>
-  <input id="nick" maxlength="16" placeholder="Dein Name" autocomplete="off" autocapitalize="off" hidden>
+  <input id="anrede" maxlength="20" placeholder="Wie soll man dich ansprechen?" autocomplete="off" hidden>
+  <input id="nick" maxlength="16" placeholder="Benutzername" autocomplete="off" autocapitalize="off" hidden>
   <button id="nickok" hidden>Los geht's</button>
 </div></div>
 <canvas id="c"></canvas>
 <button id="flip">Kamera wechseln</button>
 <button id="round">Lobby</button>
-<div id="start"><div id="stage"><canvas id="hero"></canvas>
+<div id="start"><button id="gear" aria-label="Einstellungen">⚙️</button>
+  <div id="add" class="box" hidden><b>Spieler hinzufügen</b><input id="friend" maxlength="17" placeholder="Benutzername" autocomplete="off" autocapitalize="off">
+    <button id="send">Einladen</button><span id="amsg"></span><button id="aclose" class="quiet">Schließen</button></div>
+  <div id="settings" class="box" hidden><b>Einstellungen</b>
+    <label for="sanrede">So spricht man dich an</label><input id="sanrede" maxlength="20" autocomplete="off">
+    <label for="sname">Benutzername</label><input id="sname" maxlength="16" autocomplete="off" autocapitalize="off">
+    <button id="ssave">Speichern</button><button id="logout" class="quiet">Abmelden</button><button id="delete" class="danger">Konto löschen</button>
+    <span id="smsg"></span><button id="sclose" class="quiet">Schließen</button></div>
+  <div id="invite" class="box" hidden><b id="itext"></b><button id="yes">Annehmen</button><button id="no" class="quiet">Ablehnen</button></div><div id="stage"><canvas id="hero"></canvas>
   <button class="plus" style="left:4%">+</button><button class="plus" style="right:4%">+</button></div><div class="lobby">
   <h1>Kamera-Shooter</h1>
   <div id="who"></div>
@@ -95,7 +109,7 @@ async function camera(){
 async function step(percent){ $("fill").style.width = percent + "%"; await new Promise(r => setTimeout(r, 120)); }
 async function countdown(){
   $("start").style.display = "none"; $("load").style.display = "flex"; $("load").className = "count";
-  for(const n of ["3","2","1","Los!"]){ $("big").textContent = n; say(n); await new Promise(r => setTimeout(r, n === "Los!" ? 600 : 900)); }
+  for(const n of ["3","2","1","Los!"]){ $("big").textContent = n; say(n === "Los!" && window.playerAnrede ? "Los, " + window.playerAnrede + "!" : n); await new Promise(r => setTimeout(r, n === "Los!" ? 600 : 900)); }
   $("load").style.display = "none"; startRound();
 }
 $("go").onclick = async () => {
@@ -133,7 +147,6 @@ $("go").onclick = async () => {
     $("msg").textContent = "Start fehlgeschlagen (" + e.message + "). Erlaube die Kamera und prüfe das Internet.";
   }
 };
-document.querySelectorAll(".plus").forEach(b => b.onclick = () => document.querySelector("[name=mode][value=duel]").click());
 
 // ---------- Duell: zwei Handys verbinden sich direkt (PeerJS) ----------
 let peer = null, conn = null, myReady = false, foeReady = false, foeHp = 100, deaths = 0, dead = false, hurt = 0, round = 0;
@@ -195,6 +208,17 @@ function setup(c2){
     foeReady = false; net("Verbindung kurz weg, verbinde neu …"); retry();
   });
 }
+// Räume für Einladungen (ohne QR-Code)
+function leaveRoom(){
+  clearTimeout(retryTimer);
+  const p = peer, old = conn; peer = null; conn = null; old?.close(); p?.destroy();
+  myReady = foeReady = false; code = ""; joinCode = null; foeName = "Gegner";
+  $("qr").innerHTML = ""; $("link").textContent = ""; net(""); $("go").disabled = false;
+}
+function openDuel(){ document.querySelector("[name=mode][value=duel]").checked = true; $("duel").style.display = "flex"; connect(); }
+window.leaveRoom = leaveRoom;
+window.hostRoom = () => { if(joinCode || conn?.open) leaveRoom(); openDuel(); return code; };
+window.joinRoom = c => { leaveRoom(); joinCode = c; openDuel(); };
 function tryStart(){   // nur der Gastgeber gibt das Startsignal, seine Zeit gilt
   if(joinCode || !myReady || !foeReady) return;
   const min = +document.querySelector("[name=min]:checked").value;
@@ -319,7 +343,7 @@ function endRound(finished){
   $("start").style.display = "flex"; $("flip").style.display = $("round").style.display = "none"; $("go").disabled = false;
   const result = duel() ? `Du ${kos} : ${deaths} Gegner` : `K.O.: ${kos}`;
   $("msg").textContent = `${finished ? "Zeit vorbei!" : "Runde beendet."} ${result}, Medikits: ${medCount}`;
-  if(finished) say("Zeit vorbei! " + (duel() ? (kos > deaths ? "Du gewinnst!" : kos < deaths ? "Du verlierst!" : "Unentschieden!") : kos + " mal K.O."));
+  if(finished) say("Zeit vorbei! " + (duel() ? (kos > deaths ? "Du gewinnst, " : kos < deaths ? "Du verlierst, " : "Unentschieden, ") + (window.playerAnrede || "Spieler") + "!" : kos + " mal K.O."));
   if(duel() && conn?.open) net("✅ Verbunden. Revanche? Beide auf \"Runde starten\" tippen.");
 }
 // Lage und Schritte des Handys
@@ -687,53 +711,139 @@ r.setAnimationLoop(t => {
 });
 </script>
 <script type="module">
-// ---------- Konto: Google-Anmeldung und einmaliger Benutzername ----------
+// ---------- Konto, Einstellungen und Einladungen ----------
 const $ = id => document.getElementById(id);
-const say = t => $("gmsg").textContent = t;
-const valid = n => /^[A-Za-z0-9_]{3,16}$/.test(n);
-const show = (...ids) => ["google","nick","nickok"].forEach(id => $(id).hidden = !ids.includes(id));
-function done(name){
-  window.playerName = name; $("who").textContent = "Angemeldet als " + name;
-  $("gate").style.display = "none"; dispatchEvent(new Event("playername"));
-}
-function askName(text, save){
-  say(text); show("nick","nickok");
-  $("nickok").onclick = async () => {
-    const name = $("nick").value.trim();
-    if(!valid(name)) return say("3 bis 16 Zeichen: Buchstaben, Zahlen oder _");
-    $("nickok").disabled = true;
-    try{ await save(name); done(name); }
-    catch(e){ say(e.message === "vergeben" ? "Der Name ist schon vergeben. Nimm einen anderen." : "Speichern ging nicht (" + (e.code || e.message) + ")."); }
-    $("nickok").disabled = false;
-  };
-}
+const gmsg = t => $("gmsg").textContent = t;
+const smsg = t => $("smsg").textContent = t;
+const amsg = t => $("amsg").textContent = t;
+const validName = n => /^[A-Za-z0-9_]{3,16}$/.test(n);
+const validAnrede = a => a.length >= 1 && a.length <= 20;
+const NAME_HINT = "Benutzername: 3 bis 16 Zeichen, Buchstaben, Zahlen oder _";
+const show = (...ids) => ["google","anrede","nick","nickok"].forEach(id => $(id).hidden = !ids.includes(id));
+const why = e => e.message === "vergeben" ? "Der Benutzername ist schon vergeben." : "Ging nicht (" + (e.code || e.message) + ").";
+
 async function start(){
-  const config = (await import("./firebase-config.js").catch(() => ({}))).default;
-  if(!config){   // ohne Firebase: Name nur auf diesem Gerät
-    let old = null; try{ old = localStorage.getItem("name"); }catch{}
-    if(old && valid(old)) return done(old);
-    return askName("Wie willst du heißen?", async n => { try{ localStorage.setItem("name", n); }catch{} });
-  }
+  const config = (await import("./firebase-config.js")).default;
+  if(!config) return gmsg("In firebase-config.js fehlt die Konfiguration.");
   const base = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
   const [{initializeApp}, A, F] = await Promise.all(["app","auth","firestore"].map(m => import(base + m + ".js")));
   const app = initializeApp(config), auth = A.getAuth(app), db = F.getFirestore(app);
-  $("google").onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider())
-    .catch(e => say("Anmeldung ging nicht (" + e.code + "). Öffne die Seite direkt in Safari oder Chrome."));
-  A.onAuthStateChanged(auth, async user => {
-    if(!user){ say("Melde dich an, um zu spielen."); return show("google"); }
+  const provider = new A.GoogleAuthProvider();
+  let user = null, profile = null, stop = null, invites = [];
+  const me = () => F.doc(db, "spieler", user.uid);
+  const slot = n => F.doc(db, "namen", n.toLowerCase());
+
+  // Profil speichern; bei neuem Benutzernamen wird der alte wieder frei
+  const save = (name, anrede) => F.runTransaction(db, async tx => {
+    const taken = await tx.get(slot(name));
+    if(taken.exists() && taken.data().uid !== user.uid) throw new Error("vergeben");
+    if(profile && profile.name.toLowerCase() !== name.toLowerCase()) tx.delete(slot(profile.name));
+    if(!taken.exists()) tx.set(slot(name), {uid:user.uid});
+    tx.set(me(), {name, anrede});
+  }).then(() => profile = {name, anrede});
+
+  function enter(){
+    window.playerName = profile.name; window.playerAnrede = profile.anrede;
+    $("who").textContent = "Hallo " + profile.anrede + "! (@" + profile.name + ")";
+    $("gate").style.display = "none"; dispatchEvent(new Event("playername"));
+    stop ||= F.onSnapshot(F.collection(db, "einladungen", user.uid, "von"), snap => {
+      invites = snap.docs.map(d => ({ref:d.ref, ...d.data()})).filter(i => Math.abs(Date.now() - i.zeit) < 300000);
+      showInvite();
+    });
+  }
+  function showInvite(){
+    const i = invites[0];
+    $("invite").hidden = !i;
+    if(!i) return;
+    $("itext").textContent = "@" + i.name + " will mit dir spielen";
+    $("yes").onclick = async () => { $("invite").hidden = true; await F.deleteDoc(i.ref); window.joinRoom(i.code); };
+    $("no").onclick = () => F.deleteDoc(i.ref);
+  }
+
+  function setup(){
+    gmsg(profile ? "Wie sollen wir dich ansprechen?" : "Wie sollen wir dich ansprechen, und wie willst du heißen?");
+    $("anrede").value = profile?.anrede || ""; $("nick").value = profile?.name || "";
+    if(profile) show("anrede","nickok"); else show("anrede","nick","nickok");
+    $("nickok").onclick = async () => {
+      const name = $("nick").value.trim(), anrede = $("anrede").value.trim();
+      if(!validAnrede(anrede)) return gmsg("Schreib, wie man dich ansprechen soll (bis 20 Zeichen).");
+      if(!validName(name)) return gmsg(NAME_HINT);
+      $("nickok").disabled = true;
+      try{ await save(name, anrede); enter(); }catch(e){ gmsg(why(e)); }
+      $("nickok").disabled = false;
+    };
+  }
+
+  $("google").onclick = () => A.signInWithPopup(auth, provider)
+    .catch(e => gmsg("Anmeldung ging nicht (" + e.code + "). Öffne die Seite direkt in Safari oder Chrome."));
+  A.onAuthStateChanged(auth, async u => {
+    stop?.(); stop = null; invites = []; showInvite(); profile = null; user = u;
+    $("settings").hidden = $("add").hidden = true;
+    if(!u){ window.playerName = ""; $("gate").style.display = "flex"; gmsg("Melde dich an, um zu spielen."); return show("google"); }
     try{
-      say("Lädt dein Konto …"); show();
-      const me = F.doc(db, "spieler", user.uid), snap = await F.getDoc(me);
-      if(snap.exists()) return done(snap.data().name);
-      askName("Such dir deinen Benutzernamen aus. Er bleibt für immer.", name => F.runTransaction(db, async tx => {
-        const slot = F.doc(db, "namen", name.toLowerCase());
-        if((await tx.get(slot)).exists()) throw new Error("vergeben");
-        tx.set(slot, {uid:user.uid}); tx.set(me, {name});
-      }));
-    }catch(e){ say("Konto laden ging nicht (" + (e.code || e.message) + "). Lade die Seite neu."); }
+      gmsg("Lädt dein Konto …"); show();
+      const snap = await F.getDoc(me());
+      profile = snap.exists() ? snap.data() : null;
+      if(profile?.anrede) enter(); else setup();
+    }catch(e){ gmsg("Konto laden ging nicht (" + (e.code || e.message) + "). Lade die Seite neu."); }
   });
+
+  // Einstellungen
+  let armed = false;
+  const disarm = () => { armed = false; $("delete").textContent = "Konto löschen"; };
+  $("gear").onclick = () => {
+    if(!profile) return;
+    disarm(); smsg(""); $("sanrede").value = profile.anrede; $("sname").value = profile.name;
+    $("add").hidden = true; $("settings").hidden = false;
+  };
+  $("sclose").onclick = () => $("settings").hidden = true;
+  $("ssave").onclick = async () => {
+    const name = $("sname").value.trim(), anrede = $("sanrede").value.trim();
+    if(!validAnrede(anrede)) return smsg("Die Anrede braucht 1 bis 20 Zeichen.");
+    if(!validName(name)) return smsg(NAME_HINT);
+    try{ await save(name, anrede); enter(); smsg("Gespeichert ✅"); }catch(e){ smsg(why(e)); }
+  };
+  $("logout").onclick = async () => { window.leaveRoom(); await A.signOut(auth); };
+  $("delete").onclick = async () => {
+    if(!armed){ armed = true; $("delete").textContent = "Wirklich? Nochmal tippen"; return smsg("Dein Konto und dein Name werden für immer gelöscht."); }
+    disarm();
+    try{
+      await A.reauthenticateWithPopup(user, provider);   // Google fragt zur Sicherheit nochmal
+      const inbox = await F.getDocs(F.collection(db, "einladungen", user.uid, "von"));
+      const batch = F.writeBatch(db);
+      inbox.docs.forEach(d => batch.delete(d.ref));
+      batch.delete(me()); batch.delete(slot(profile.name));
+      window.leaveRoom(); await batch.commit(); await A.deleteUser(user);
+    }catch(e){ smsg(why(e)); }
+  };
+
+  // Mitspieler über den Benutzernamen einladen
+  document.querySelectorAll(".plus").forEach(b => b.onclick = () => {
+    if(!profile) return;
+    $("settings").hidden = true; $("add").hidden = false; amsg(""); $("friend").value = ""; $("friend").focus();
+  });
+  $("aclose").onclick = () => $("add").hidden = true;
+  $("send").onclick = async () => {
+    const name = $("friend").value.trim().replace(/^@/, "");
+    if(!validName(name)) return amsg(NAME_HINT);
+    $("send").disabled = true; amsg("Suche …");
+    try{
+      const found = await F.getDoc(slot(name));
+      if(!found.exists()) amsg("Keinen Spieler mit dem Namen gefunden.");
+      else if(found.data().uid === user.uid) amsg("Das bist du selbst 😄");
+      else{
+        const code = window.hostRoom();
+        if(!code) amsg("Duell konnte nicht starten. Lade die Seite neu.");
+        else{
+          await F.setDoc(F.doc(db, "einladungen", found.data().uid, "von", user.uid), {name:profile.name, code, zeit:Date.now()});
+          amsg("Einladung an @" + name + " geschickt. Die Seite muss bei der Person offen sein.");
+        }
+      }
+    }catch(e){ amsg(why(e)); }
+    $("send").disabled = false;
+  };
 }
-start().catch(e => say("Anmeldung konnte nicht laden (" + e.message + "). Lade die Seite neu."));
+start().catch(e => gmsg("Anmeldung konnte nicht laden (" + e.message + "). Lade die Seite neu."));
 </script>
 </body>
 </html>
