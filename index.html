@@ -237,7 +237,7 @@ body.editing #stage{right:calc(330px + var(--right))}
     typ:["soldat","ninja","astronaut","roboter","street","ritter"],
     kopf:["helm","kurz","iro","lang","cap","kapuze","glatze"],
     gesicht:["nichts","brille","maske","visier"],
-    ruecken:["rucksack","nichts","katana","jetpack","umhang"]
+    ruecken:["rucksack","nichts","katana","goldkatana","jetpack","umhang"]
   };
   const PRESETS = {
     soldat:{kopf:"helm", gesicht:"nichts", ruecken:"rucksack", jacke:"#59663f", weste:"#2b3127", hose:"#4a4436", licht:"#ffb000"},
@@ -265,6 +265,7 @@ const VER = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODELS = "https://storage.googleapis.com/mediapipe-models/";
 const $ = id => document.getElementById(id);
 const c = $("c"), x = c.getContext("2d"), v = $("v");
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 let pose, facing = "environment", mirrored = false;
 let people = [], tracks = [], nextId = 1, lastT = -1, turn = 0;
 let recoil = 0, flash = 0, lastShot = 0, parts = [], pops = [], audio, noise;
@@ -274,7 +275,7 @@ addEventListener("resize", resize); resize();
 
 async function camera(){
   v.srcObject?.getTracks().forEach(t => t.stop());
-  v.srcObject = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:960},height:{ideal:540},frameRate:{ideal:60}}});
+  v.srcObject = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:IOS?640:960},height:{ideal:IOS?360:540},frameRate:{ideal:60}}});
   await v.play();
   if(facing === "environment" && !/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)){ await wakeTorch(); await findTorchCamera(); }
   mirrored = v.srcObject.getVideoTracks()[0].getSettings().facingMode !== "environment";
@@ -303,7 +304,7 @@ $("go").onclick = async () => {
       await limit("Kamera", camera()); await step(40);
       const { PoseLandmarker, FilesetResolver } = await limit("Erkennung laden", import(VER + "/vision_bundle.mjs"), 40);
       const files = await limit("Erkennung vorbereiten", FilesetResolver.forVisionTasks(VER + "/wasm"), 40); await step(70);
-      const o = { baseOptions:{modelAssetPath:MODELS+"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:"GPU"}, runningMode:"VIDEO", numPoses:3 };
+      const o = { baseOptions:{modelAssetPath:MODELS+"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:"GPU"}, runningMode:"VIDEO", numPoses:IOS?2:3 };
       for(let i=0; !pose; i++){
         try{ pose = await limit("Modell laden", PoseLandmarker.createFromOptions(files, o), 45); }
         catch(e){
@@ -380,6 +381,7 @@ function setup(c2){
     $("qr").innerHTML = ""; $("link").textContent = ""; 
     if(window.playerName) send({t:"name", name:window.playerName});
     send({t:"skin", skin:window.mySkin});
+    if(myLook) send({t:"look", look:myLook});
     if(myReady) send({t:"ready"});
     net("✅ Verbunden");
   });
@@ -438,6 +440,7 @@ function koEffect(){
 }
 function receive(m){
   if(m.t === "name") foeName = String(m.name).slice(0,16);
+  else if(m.t === "look") foeLook = ["top","legs"].every(k => m.look?.[k] === null || m.look?.[k]?.length === 15) ? m.look : null;
   else if(m.t === "skin") window.foeSkin = window.cleanSkin(m.skin);
   else if(m.t === "ready") foeReady = true;
   else if(m.t === "unready") foeReady = false;
@@ -499,15 +502,15 @@ function findPeople(){
   m2.drawImage(v,0,0,160,90); const px = m2.getImageData(0,0,160,90).data;
   people = pose.detectForVideo(v, now).landmarks.flatMap(lm => {
     const p = lm.map(toScreen);
-    if(!p[11].ok || !p[12].ok) return [];
-    const size = Math.max(d(p[11],p[12]), d(p[11],p[23])*.6, 30);
-    const center = {x:(p[11].x+p[12].x)/2, y:(p[11].y+p[12].y)/2};
+    const sh = p[11].ok && p[12].ok; if(!sh && !p[0].ok) return [];
+    const size = sh ? Math.max(d(p[11],p[12]), p[23].ok ? d(p[11],p[23])*.6 : 0, 30) : Math.max(d(p[7],p[8])*2.4, 40);
+    const center = sh ? {x:(p[11].x+p[12].x)/2, y:(p[11].y+p[12].y)/2} : {x:p[0].x, y:p[0].y};
     const look = {top:colors(px,lm,[11,12,24,23]), legs:colors(px,lm,[23,24,26,25])};
     let t = null, best = .55;
     for(const q of tracks){
       if(used.has(q)) continue;
       const near = now - q.seen < 700 && d(q,center) < size*1.5;
-      const score = same(q.look,look) + (near ? .5 : 0);
+      const score = same(q.look,look) + (near ? (look.top ? .5 : .6) : 0);
       if(score > best){ best = score; t = q; }
     }
     if(!t) tracks.push(t = {id:nextId++, hp:100, look});
@@ -520,8 +523,8 @@ function findPeople(){
     for(const [i,j] of [[11,13],[13,15],[12,14],[14,16]]) add("Arm",i,j,.14);
     for(const [i,j] of [[23,25],[25,27],[24,26],[26,28]]) add("Bein",i,j,.16);
     add("Körper",11,23,.25); add("Körper",12,24,.25); add("Körper",11,12,.25);
-    list.push({name:"Körper", a:center, b:{x:(p[23].x+p[24].x)/2, y:(p[23].y+p[24].y)/2}, r:size*.45});
-    return [{list, t, size, head:p[0]}];
+    if(sh && p[23].ok && p[24].ok) list.push({name:"Körper", a:center, b:{x:(p[23].x+p[24].x)/2, y:(p[23].y+p[24].y)/2}, r:size*.45});
+    return [{list, t, size, head:p[0], raw:p}];
   });
 }
 
@@ -538,7 +541,7 @@ function startRound(){
   const min = +document.querySelector("[name=min]:checked").value;
   wp = "Pistole"; aiming = false; paused = 0; nades = {frag:2, smoke:2, flash:2, molo:1}; clouds = []; for(const k in mags) delete mags[k]; clearTimeout(loadTimer); foeHp = 100; deaths = 0; dead = false; shots = hits = heads = 0; newGame(); hurt = 0; round++;
   tracks = []; people = []; pops = []; nextId = 1; kos = 0; ammo = W[wp].mag; me = 100; medCount = 0; med = null; said = {}; reloading = false;
-  const now = performance.now(); endAt = now + min*60000; nextMed = now + 8000 + Math.random()*10000; running = true;
+  radar = null; lowSaid = false; const now = performance.now(); endAt = now + min*60000; nextMed = now + 8000 + Math.random()*10000; running = true;
   $("start").style.display = "none"; document.body.classList.add("ingame"); $("round").style.display = "block";
   screen.orientation?.lock?.("landscape").catch(() => {});
 }
@@ -643,10 +646,10 @@ function hud(now){
 // ---------- Schuss ----------
 const DAMAGE = {Kopf:34, "Körper":12, Arm:7, Bein:7, Hand:4, "Fuß":4};
 let ammo = 8, reloading = false, kos = 0;
-const W = { Pistole:{mag:8,delay:230,mult:1,kick:1,n:1,spread:0,load:1200,zoom:1.5,buzz:[600],len:120,fat:30},
-  Sniper:{mag:4,delay:1500,mult:3,kick:1.9,n:1,spread:0,load:2600,zoom:3.5,buzz:[1400],len:250,fat:26},
-  Shotgun:{mag:5,delay:850,mult:.7,kick:1.5,n:8,spread:70,load:1900,zoom:1.3,buzz:[850],len:190,fat:44},
-  Sprayer:{mag:35,delay:80,mult:.6,kick:.45,n:1,spread:30,load:1700,zoom:1.5,buzz:[200],len:150,fat:36} };
+const W = { Pistole:{mag:8,delay:230,mult:1,kick:1,n:1,spread:0,load:1200,zoom:1.5,buzz:[180,20,600],len:120,fat:30},
+  Sniper:{mag:4,delay:1500,mult:3,kick:1.9,n:1,spread:0,load:2600,zoom:3.5,buzz:[400,30,1400],len:250,fat:26},
+  Shotgun:{mag:5,delay:850,mult:.7,kick:1.5,n:8,spread:70,load:1900,zoom:1.3,buzz:[250,20,250,20,600],len:190,fat:44},
+  Sprayer:{mag:35,delay:80,mult:.6,kick:.45,n:1,spread:30,load:1700,zoom:1.5,buzz:[300],len:150,fat:36} };
 let wp = "Pistole", aiming = false, az = 1, paused = 0, nades = {frag:2, smoke:2, flash:2, molo:1}, clouds = [], holding = 0, loadTimer = 0, reloadAt = 0;
 function reload(){
   reloading = true; reloadAt = performance.now(); click(.15,1200); click(W[wp].load/2000,900); click(W[wp].load/1000-.15,2400); clearTimeout(loadTimer);
@@ -712,7 +715,7 @@ $("light").onclick = async () => {
   $("light").textContent = ok ? (lamp ? "🔦 Licht an" : "🔦 Licht aus") : "Licht nicht verfügbar";
 };
 async function blitz(){   // kurzer Blitz pro Schuss, wenn das Dauerlicht aus ist
-  if(lamp || flashing) return;
+  if(IOS || lamp || flashing) return;
   flashing = true;
   const an = setTorch(true); await wait(15); const aus = setTorch(false);
   await an; await aus; await setTorch(false); flashing = false;
@@ -744,12 +747,13 @@ function shoot(q){
   const found = new Map(); let head = false;
   for(let n=0;n<g.n;n++){
     const r = g.spread*(aiming ? .4 : 1)/az, X = q.x+(Math.random()-.5)*2*r, Y = q.y+(Math.random()-.5)*2*r;
-    for(const p of people){
+    for(const p of (duel() && people.some(isFoe) ? people.filter(isFoe) : people)){
       const part = p.list.find(o => {
         const dx = o.b.x-o.a.x, dy = o.b.y-o.a.y, k = Math.max(0, Math.min(1, ((X-o.a.x)*dx+(Y-o.a.y)*dy)/(dx*dx+dy*dy||1)));
         return Math.hypot(X-o.a.x-k*dx, Y-o.a.y-k*dy) <= o.r;
       });
       if(!part) continue;
+      if(performance.now()-(p.t.duck||0) < 600){ banner = {text:"Ausgewichen!", life:1}; break; }
       const key = duel() ? "foe" : p.t, old = found.get(key) || {dmg:0, part:part.name};
       old.dmg += DAMAGE[part.name]*g.mult*(boost > 0 ? 2 : 1); head ||= part.name === "Kopf"; found.set(key, old); break;
     }
@@ -759,14 +763,15 @@ function shoot(q){
     const dmg = Math.min(100, Math.round(v.dmg)), hp = t === "foe" ? foeHp : t.hp;
     if(hp <= 0) continue;
     hit = true; mark = 1; const rest = Math.max(0, hp-dmg);
-    if(t === "foe"){ send({t:"hit", dmg}); foeHp = rest; } else { t.hp = rest; if(!rest){ kos++; say("K.O.!"); } }
+    if(t === "foe"){ send({t:"hit", dmg}); foeHp = rest; } else { t.hp = rest; if(!rest){ kos++; say(me <= 30 ? "Knapp! Stark, " + who() + "!" : "K.O.!"); } }
+    if(!rest) killcam(t === "foe" ? people.find(isFoe) || people[0] : people.find(p => p.t === t));
     award(dmg, head, wp);
     pops.push({x:q.x, y:q.y, text:"-"+dmg, sub:head ? "Kopftreffer!" : v.part, life:1});
   }
   shotSound(); eject(); shots++;
   if(!hit) combo = 0;
   if(hit){ hits++; beep(1800,1400,.05,.3,"square",.05); }
-  if(head && hit){ heads++; beep(2600,2500,.4,.35,"sine",.08,.5); beep(3900,3800,.3,.15,"sine",.08,.5); }
+  if(head && hit){ heads++; banner = {text:"HEADSHOT!", life:1.2}; shout("Headshot!"); beep(220,45,.5,1.4,"sawtooth",0,.5); navigator.vibrate?.([80,40,250]); try{ const n = 1 + (+localStorage.getItem("ks-heads")||0); localStorage.setItem("ks-heads", n); if(n === 100) say("Gold Katana freigeschaltet, " + who() + "!"); }catch{} beep(2600,2500,.4,.35,"sine",.08,.5); beep(3900,3800,.3,.15,"sine",.08,.5); }
   for(let i=0;i<(hit ? 30 : 10);i++){ const a = Math.random()*7, v = 2+Math.random()*9;
     parts.push({x:q.x, y:q.y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, g:hit ? .55 : 0, size:1.5+Math.random()*3, life:1, color:hit ? "#c4101c" : "#ffd866"}); }
 }
@@ -789,7 +794,9 @@ function arc(a,b,t){ return {x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t - Math.sin(Mat
 let mix, verb, white, burns = [], scorch = [], shots = 0, hits = 0, heads = 0;
 function out(src, vol, dur, at, wet, filter){
   if(!mix){
-    mix = audio.createDynamicsCompressor(); mix.threshold.value = -14; mix.ratio.value = 10; mix.connect(audio.destination);
+    mix = audio.createDynamicsCompressor(); mix.threshold.value = -14; mix.ratio.value = 10; const sat = audio.createWaveShaper(), loud = audio.createGain();
+    sat.curve = Float32Array.from({length:1024}, (_,i) => Math.tanh(2.4*(i/511.5-1))); loud.gain.value = 1.7;
+    mix.connect(loud).connect(sat).connect(audio.destination);
     verb = audio.createConvolver(); const ir = audio.createBuffer(2, audio.sampleRate*1.6, audio.sampleRate);
     for(let ch=0;ch<2;ch++) ir.getChannelData(ch).forEach((_,i,d) => d[i] = (Math.random()*2-1)*Math.pow(1-i/d.length,3));
     verb.buffer = ir; verb.connect(mix);
@@ -834,7 +841,7 @@ if(!("vibrate" in Navigator.prototype) && matchMedia("(pointer:coarse)").matches
 function shotSound(){
   if(!("vibrate" in Navigator.prototype)){ beep(190,55,.11,1.8,"square"); nz(1,.08,300,70); }
   const [body, len, low, wet] = {Pistole:[2600,.2,170,.25], Sniper:[3500,.6,120,.9], Shotgun:[1800,.42,95,.5], Sprayer:[3200,.09,210,.1]}[wp];
-  nz(.9,.05,2500,6000,"highpass"); nz(1,len,body,200,"lowpass",0,wet); beep(low,35,len,1,"sine"); beep(low*2,60,len*.5,.3,"square");
+  nz(1.4,.06,2500,7000,"highpass"); nz(1.3,len*.6,900,80); beep(130,28,len*1.3,1.7,"sawtooth"); nz(1,len,body,200,"lowpass",0,wet); beep(low,35,len,1,"sine"); beep(low*2,60,len*.5,.3,"square");
   if(wp === "Shotgun"){ nz(.3,.05,1500,900,"bandpass",.45); nz(.3,.05,2200,1200,"bandpass",.6); }
   if(wp === "Sniper") nz(.25,.5,900,150,"lowpass",.32,1);
   if(wp !== "Sprayer") beep(4600,3900,.09,.05,"sine",.4,.3);   // Hülse klimpert
@@ -842,7 +849,8 @@ function shotSound(){
 const click = (at=0, f=1800) => { nz(.35,.035,f,f*.7,"bandpass",at); beep(f/3,f/6,.03,.15,"square",at); };
 function throwIt(k,to){
   if(!running || paused || dead || !nades[k]) return;
-  nades[k]--; flying.push({k, from:hand(k), to, t:0, hop:0});
+  nades[k]--;
+  if(ori) lob(k,to); else flying.push({k, from:hand(k), to, t:0, hop:0});
   click(0,3000); nz(.5,.35,300,2600,"bandpass",.08); navigator.vibrate?.(30);
 }
 function harm(X,Y,R,max,label){   // Flächenschaden um einen Punkt im Bild
@@ -852,7 +860,7 @@ function harm(X,Y,R,max,label){   // Flächenschaden um einen Punkt im Bild
     const hp = duel() ? foeHp : p.t.hp;
     if(dist >= R || hp <= 0) continue;
     const dmg = Math.min(100, Math.round(max*(1-.7*dist/R))*(boost > 0 ? 2 : 1)), rest = Math.max(0,hp-dmg);
-    if(duel()){ send({t:"hit", dmg}); foeHp = rest; } else { p.t.hp = rest; if(!rest) kos++; }
+    if(duel()){ send({t:"hit", dmg}); foeHp = rest; } else { p.t.hp = rest; if(!rest){ kos++; killcam(p); } }
     award(dmg, false, "nade");
     pops.push({x:p.t.x, y:p.t.y, text:"-"+dmg, sub:label, life:1}); mark = 1; beep(1900,1500,.05,.2,"square");
     if(duel()) break;
@@ -1064,6 +1072,137 @@ function text(t,px,py,size,color){
   x.lineWidth = 4; x.strokeStyle = "#000"; x.strokeText(t,px,py); x.fillStyle = color; x.fillText(t,px,py);
 }
 
+let restarting = false;
+async function revive(){
+  const t = track0();
+  if(!t || restarting || document.hidden) return;
+  restarting = true;
+  try{ if(t.readyState === "ended") await camera(); else if(v.paused) await v.play(); }catch{}
+  restarting = false;
+}
+setInterval(revive, 1500); document.addEventListener("visibilitychange", revive);
+// ---------- Erkennen, Aufgeben, Radar, Killcam ----------
+var foeLook = null, myLook = null, radar = null, lowSaid = false;
+try{ myLook = JSON.parse(localStorage.getItem("ks-look")); }catch{}
+const who = () => window.playerAnrede || "Spieler";
+function isFoe(p){ return !!foeLook && same(foeLook, p.t.look) > .5; }
+function extras(){
+  const n = performance.now();
+  if(me <= 25 && me > 0 && !lowSaid){ lowSaid = true; say("Halt durch, " + who() + "!"); } else if(me > 40) lowSaid = false;
+  for(const p of people){
+    const t = p.t, r = p.raw;
+    t.ys = (t.ys||[]).filter(o => n-o.n < 500); const yy = p.head.y - (ori ? Math.asin(basis().F[2])*Math.max(c.width,c.height)*.8 : 0); t.ys.push({n, y:yy});
+    if(yy - Math.min(...t.ys.map(o => o.y)) > p.size*.7) t.duck = n;
+    t.hist = (t.hist||[]).filter(o => n-o.n < 2500); t.hist.push({n, list:p.list});
+    const hp = duel() ? foeHp : t.hp, up = r[0].ok && r[15].ok && r[16].ok && r[15].y < r[0].y && r[16].y < r[0].y;
+    if(!up || hp <= 0 || hp >= 20){ t.up = 0; continue; }
+    t.up ||= n;
+    if(n-t.up < 700) continue;
+    if(duel()){ send({t:"hit", dmg:100}); foeHp = 0; } else { t.hp = 0; kos++; }
+    score += 300; banner = {text:"Aufgegeben!", life:1}; say(who() + ", der Gegner gibt auf!"); t.up = 0;
+  }
+  if(radar && n-radar.last > 3000 && radar.poly && people.some(p => [31,32].some(i => p.raw[i].ok && inside(p.raw[i], radar.poly)))){
+    radar.last = n; banner = {text:"Radar: Gegner!", life:1}; [1200,1600,1200].forEach((f,i) => beep(f,f,.12,.5,"square",i*.15)); say("Radar! Gegner entdeckt."); navigator.vibrate?.([200,80,200]);
+  }
+}
+function inside(q, poly){
+  let c2 = false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){ const a = poly[i], b = poly[j]; if((a.y > q.y) !== (b.y > q.y) && q.x < (b.x-a.x)*(q.y-a.y)/(b.y-a.y)+a.x) c2 = !c2; }
+  return c2;
+}
+function drawRadar(){
+  if(!radar || !running) return;
+  const w = c.width, h = c.height, B = ori && radar.world ? basis() : null;
+  const pts = Array.from({length:24}, (_,i) => {
+    const a = i/24*Math.PI*2;
+    if(!B) return {x:w/2+Math.cos(a)*w*.18, y:h*.74+Math.sin(a)*h*.09};
+    return proj([radar.x+Math.cos(a)*.6, radar.y+Math.sin(a)*.6, -1.3], B);
+  });
+  radar.poly = pts.filter(Boolean).length > 8 ? pts.filter(Boolean) : null;
+  if(!radar.poly) return;
+  x.beginPath(); pts.forEach((q,i) => i ? x.lineTo(q.x,q.y) : x.moveTo(q.x,q.y)); x.closePath();
+  x.fillStyle = "#3fd0ff33"; x.fill(); x.strokeStyle = "#3fd0ff"; x.lineWidth = 3; x.stroke();
+}
+function proj(q, B = basis()){
+  const rel = [q[0]-px, q[1]-py, q[2]], dot = v => v[0]*rel[0]+v[1]*rel[1]+v[2]*rel[2], z = dot(B.F), f = Math.max(c.width,c.height)*.8*az;
+  return z > .25 ? {x:c.width/2+dot(B.R)/z*f, y:c.height/2-dot(B.U)/z*f, s:f/z} : null;
+}
+var lobbed = [], lobT = 0;
+function lob(k, to){
+  const B = basis(), f = Math.max(c.width,c.height)*.8*az, sx = (to.x-c.width/2)/f, sy = (c.height/2-to.y)/f;
+  const dir = B.F.map((n,i) => n + B.R[i]*sx + B.U[i]*sy), flat = Math.hypot(dir[0],dir[1]) || .01;
+  const dist = Math.max(.8, Math.min(6, dir[2] < -.05 ? 1.3*flat/-dir[2] : 4));
+  const start = [px+B.R[0]*.2, py+B.R[1]*.2, -.3], end = [px+dir[0]/flat*dist, py+dir[1]/flat*dist, -1.3], T = .35+dist*.1;
+  lobbed.push({k, p:start, v:[(end[0]-start[0])/T, (end[1]-start[1])/T, (end[2]-start[2]+4.9*T*T)/T], age:0, spin:0});
+}
+function drawLobbed(){
+  const n = performance.now(), dt = Math.min(.05, (n-lobT)/1000); lobT = n;
+  if(!running){ lobbed = []; return; }
+  if(!ori) return;
+  for(const o of [...burns, ...scorch]) if(o.w){ const q = proj(o.w); o.x = q ? q.x : -9999; o.y = q ? q.y : -9999; }
+  for(const g of lobbed){
+    if(!paused){
+      g.age += dt; g.v[2] -= 9.81*dt; for(let i=0;i<3;i++) g.p[i] += g.v[i]*dt;
+      g.spin += dt*Math.hypot(g.v[0],g.v[1])*4;
+      if(g.p[2] <= -1.3){
+        g.p[2] = -1.3;
+        if(g.k === "molo") g.boom = true;
+        if(g.v[2] < -1){ click(0,2200); beep(900,500,.08,.2,"triangle"); g.v[2] *= -.42; g.v[0] *= .65; g.v[1] *= .65; }
+        else { g.v[2] = 0; const roll = Math.pow(.15, dt); g.v[0] *= roll; g.v[1] *= roll; }
+      }
+      if(g.age > 2.4) g.boom = true;
+    }
+    const q = proj(g.p), ground = proj([g.p[0], g.p[1], -1.3]);
+    if(ground){ x.fillStyle = "#0007"; x.beginPath(); x.ellipse(ground.x, ground.y, ground.s*.09, ground.s*.03, 0, 0, 7); x.fill(); }
+    if(q){ const r = Math.min(60, q.s*.07); x.save(); x.translate(q.x, q.y-r); x.rotate(g.spin);
+      x.fillStyle = COL[g.k]; x.strokeStyle = "#10151a"; x.lineWidth = 3; x.beginPath(); x.ellipse(0,0,r*.8,r,0,0,7); x.fill(); x.stroke();
+      x.fillStyle = "#333a41"; x.fillRect(-r*.3,-r*1.4,r*.6,r*.5); x.restore(); }
+    if(g.boom){
+      const a = burns.length, b = scorch.length;
+      detonate({k:g.k, to:q || {x:-9999, y:-9999}});
+      for(const o of [...burns.slice(a), ...scorch.slice(b)]) o.w = [...g.p];
+    }
+  }
+  lobbed = lobbed.filter(g => !g.boom);
+}
+function shout(t){
+  if(!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.pitch = .4; u.rate = .95; u.volume = 1; speechSynthesis.speak(u);
+}
+function killcam(p){
+  const hist = p?.t.hist?.slice(); if(!hist?.length) return;
+  const k = document.createElement("canvas"), g = k.getContext("2d"); k.width = 240; k.height = 150;
+  k.style.cssText = "position:fixed;right:14px;top:14px;z-index:12;border:2px solid #ff4550;border-radius:10px;background:#0a0d16ee;pointer-events:none";
+  document.body.append(k);
+  const all = hist.flatMap(o => o.list.flatMap(s => [s.a,s.b])), X = all.map(q => q.x), Y = all.map(q => q.y);
+  const x0 = Math.min(...X), y0 = Math.min(...Y), s = Math.min(200/(Math.max(...X)-x0||1), 110/(Math.max(...Y)-y0||1));
+  let i = 0;
+  const t = setInterval(() => {
+    const o = hist[i++]; if(!o){ clearInterval(t); setTimeout(() => k.remove(), 700); return; }
+    g.clearRect(0,0,240,150); g.fillStyle = "#fff"; g.font = "700 13px system-ui"; g.fillText("KILLCAM", 8, 16); g.strokeStyle = i === hist.length ? "#ff4550" : "#fff"; g.lineWidth = 5; g.lineCap = "round";
+    for(const q of o.list){ g.beginPath(); if(q.name === "Kopf") g.arc(20+(q.a.x-x0)*s, 30+(q.a.y-y0)*s, q.r*s*.6, 0, 7); else { g.moveTo(20+(q.a.x-x0)*s, 30+(q.a.y-y0)*s); g.lineTo(20+(q.b.x-x0)*s, 30+(q.b.y-y0)*s); } g.stroke(); }
+  }, 2500/hist.length);
+}
+$("ghud").insertAdjacentHTML("beforeend", '<button id="radar" style="right:calc(14px + var(--right));top:calc(12px + var(--top));padding:8px 12px">📡 Radar</button>');
+$("radar").onclick = () => {
+  let a = 0; if(ori){ const F = basis().F; a = Math.atan2(F[1],F[0]); }
+  let r = 2; if(ori){ const F = basis().F; if(F[2] < -.15) r = Math.max(.8, Math.min(5, 1.3*Math.hypot(F[0],F[1])/-F[2])); }
+  radar = {x:px+Math.cos(a)*r, y:py+Math.sin(a)*r, world:!!ori, last:0}; banner = {text:"Radar gelegt", life:1};
+};
+// Foto für die Wiedererkennung: nur Kleiderfarben, das Bild wird nicht gespeichert
+const pick = document.createElement("input"); pick.type = "file"; pick.accept = "image/*"; pick.hidden = true;
+const lookBtn = document.createElement("button"); lookBtn.type = "button"; lookBtn.textContent = "📸 Foto von mir (ganzer Körper, mittig)";
+lookBtn.onclick = () => pick.click(); $("sclose").before(lookBtn, pick);
+pick.onchange = async () => {
+  if(!pick.files[0]) return;
+  const img = await createImageBitmap(pick.files[0]);
+  m2.drawImage(img,0,0,160,90); const px2 = m2.getImageData(0,0,160,90).data;
+  const lm = [{x:.35,y:.25},{x:.65,y:.25},{x:.35,y:.5},{x:.65,y:.5},{x:.38,y:.55},{x:.62,y:.55},{x:.38,y:.85},{x:.62,y:.85}];
+  myLook = {top:colors(px2,lm,[0,1,2,3]), legs:colors(px2,lm,[4,5,6,7])};
+  localStorage.setItem("ks-look", JSON.stringify(myLook)); send({t:"look", look:myLook});
+  $("smsg").textContent = "Gespeichert ✅ Neue Kleidung = neues Foto."; pick.value = "";
+};
 let before = performance.now();
 function loop(now = before){
   requestAnimationFrame(loop);
@@ -1072,7 +1211,7 @@ function loop(now = before){
   const step = Math.min(3, (now-before)/16.7); before = now;
   if(v.currentTime !== lastT){   // abwechselnd Gegner und Hand: läuft flüssiger
     lastT = v.currentTime;
-    if(turn++ % 2 === 0) findPeople();
+    if(IOS ? now - turn >= 100 : turn++ % 2 === 0){ if(IOS) turn = now; findPeople(); if(running && !paused) extras(); }
   }
   const w = c.width, h = c.height;
   x.save();
@@ -1091,7 +1230,7 @@ function loop(now = before){
   x.lineCap = "round"; x.strokeStyle = "rgba(255,255,255,.12)"; x.lineWidth = 1;  // kaum sichtbar
   for(const p of people){
     const top = Math.max(56, p.head.y - p.size*.7), hp = duel() ? foeHp : p.t.hp;
-    if(duel()) text(foeName, p.head.x, top-8, 15, "#fff");
+    if(duel() && (!foeLook || isFoe(p))) text(foeName, p.head.x, top-8, 15, "#fff");
     x.fillStyle = "#0007"; x.fillRect(p.head.x-30, top, 60, 4);
     x.fillStyle = "#ff4d4d"; x.fillRect(p.head.x-30, top, .6*hp, 4);
   }
@@ -1112,6 +1251,8 @@ function loop(now = before){
   for(const p of parts){ p.vy += (p.g||0)*step; p.x += p.vx*step; p.y += p.vy*step; x.globalAlpha = Math.min(1,p.life); x.fillStyle = p.color; x.beginPath(); x.arc(p.x,p.y,p.size||2,0,7); x.fill(); }
   x.globalAlpha = 1;
   effects(step);
+  drawRadar();
+  drawLobbed();
   gun(step);
   pops = pops.filter(p => (p.life -= .025*step) > 0);
   for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
@@ -1201,6 +1342,7 @@ function build(s){
   // Rücken
   if(s.ruecken === "rucksack"){ add(box(.34,.44,.17,.06), vest, 0,1.32,-.27); add(box(.24,.14,.05), jacket, 0,1.22,-.37); }
   if(s.ruecken === "katana"){ add(box(.055,.95,.035,.012), black, -.02,1.38,-.27, 0,0,-.65); add(box(.045,.26,.045,.012), vest, .34,1.86,-.27, 0,0,-.65); add(box(.13,.025,.06,.008), glow, .26,1.75,-.27, 0,0,-.65); }
+  if(s.ruecken === "goldkatana"){ const au = mat("#ffd23c",.2,1); add(box(.07,1,.045,.012), au, -.02,1.38,-.27, 0,0,-.65); add(box(.055,.28,.055,.012), black, .35,1.87,-.27, 0,0,-.65); add(box(.15,.03,.07,.008), au, .26,1.75,-.27, 0,0,-.65); }
   if(s.ruecken === "jetpack") for(const k of [-1,1]){ limb([k*.12,1.14,-.28],[k*.12,1.5,-.28],.085,.085,metal); add(new THREE.ConeGeometry(.055,.2,16), glow, k*.12,.96,-.28, Math.PI); }
   if(s.ruecken === "umhang"){ const geo = new THREE.CylinderGeometry(.27,.46,1.15,32,1,true,Math.PI*.62,Math.PI*.76); const m = mat("#8c1f2b",.9); m.side = THREE.DoubleSide; add(geo, m, 0,.95,0); }
   return g;
@@ -1250,9 +1392,10 @@ r.setAnimationLoop(t => {
 });
 
 // ---------- Skin-Editor ----------
-const NAMES = {soldat:"Soldat",ninja:"Ninja",astronaut:"Astronaut",roboter:"Roboter",street:"Street",ritter:"Ritter",helm:"Helm",kurz:"Kurz",iro:"Iro",lang:"Lang",cap:"Cap",kapuze:"Kapuze",glatze:"Ohne",nichts:"Nichts",brille:"Brille",maske:"Maske",visier:"Visier",rucksack:"Rucksack",katana:"Katana",jetpack:"Jetpack",umhang:"Umhang"};
+const NAMES = {soldat:"Soldat",ninja:"Ninja",astronaut:"Astronaut",roboter:"Roboter",street:"Street",ritter:"Ritter",helm:"Helm",kurz:"Kurz",iro:"Iro",lang:"Lang",cap:"Cap",kapuze:"Kapuze",glatze:"Ohne",nichts:"Nichts",brille:"Brille",maske:"Maske",visier:"Visier",rucksack:"Rucksack",katana:"Katana",jetpack:"Jetpack",umhang:"Umhang",goldkatana:"Gold-Katana"};
 const ROWS = [["typ","Skin"],["kopf","Kopf"],["haare","Haarfarbe"],["haut","Hautfarbe"],["gesicht","Gesicht"],["ruecken","Rücken"],["jacke","Oberteil"],["weste","Weste / Helm"],["hose","Hose"],["licht","Leuchtfarbe"]];
 function apply(k, v){
+  if(v === "goldkatana" && (+localStorage.getItem("ks-heads")||0) < 100) return;
   let s = {...window.mySkin, [k]:v};
   if(k === "typ") s = {...s, ...window.SKIN.PRESETS[v]};
   window.mySkin = window.cleanSkin(s);
@@ -1266,7 +1409,7 @@ function draw(){
     label.textContent = title; list.className = "opts";
     for(const v of window.SKIN.PARTS[k] || window.SKIN.COLORS[k]){
       const b = document.createElement("button"); b.type = "button";
-      if(window.SKIN.PARTS[k]) b.textContent = NAMES[v]; else { b.className = "dot"; b.style.background = v; b.setAttribute("aria-label", title + " " + v); }
+      if(window.SKIN.PARTS[k]) b.textContent = v === "goldkatana" && (+localStorage.getItem("ks-heads")||0) < 100 ? `🔒 Gold-Katana ${+localStorage.getItem("ks-heads")||0}/100` : NAMES[v]; else { b.className = "dot"; b.style.background = v; b.setAttribute("aria-label", title + " " + v); }
       b.setAttribute("aria-pressed", window.mySkin[k] === v); b.onclick = () => apply(k, v); list.append(b);
     }
     row.append(label, list); return row;
@@ -1603,7 +1746,7 @@ function showRules(){
 
 <h2>9. Was an andere Spieler geschickt wird</h2><p>Im Duell verbinden sich die Geräte möglichst direkt. Übertragen werden dein Benutzername, dein Skin und Spielereignisse (bereit, Start, Treffer, Leben, K.O., Granaten). Kamerabild und Ton werden nicht übertragen. Durch die direkte Verbindung kann dein Mitspieler technisch deine IP-Adresse erfahren.</p>
 
-<h2>10. Kamera und Sensoren</h2><p>Das Kamerabild wird auf deinem Gerät ausgewertet, um Personen zu erkennen. Das Spiel speichert es nicht und lädt es nicht hoch. Es findet keine Gesichtserkennung zur Identifizierung statt. Bewegungs- und Lagesensoren werden nur auf dem Gerät genutzt. Die Sprachausgabe kommt von deinem Browser oder Betriebssystem; je nach Stimme kann der vorgelesene Text (auch deine Anrede) dabei an dessen Anbieter gehen.</p>
+<h2>10. Kamera und Sensoren</h2><p>Das Kamerabild wird auf deinem Gerät ausgewertet, um Personen zu erkennen. Das Spiel speichert es nicht und lädt es nicht hoch. Es findet keine Gesichtserkennung zur Identifizierung statt. Wenn du freiwillig ein Foto von dir auswählst, werden daraus nur die Farben deiner Kleidung berechnet, auf dem Gerät gespeichert und an deinen Duell-Mitspieler geschickt. Das Foto selbst wird nicht gespeichert. Bewegungs- und Lagesensoren werden nur auf dem Gerät genutzt. Die Sprachausgabe kommt von deinem Browser oder Betriebssystem; je nach Stimme kann der vorgelesene Text (auch deine Anrede) dabei an dessen Anbieter gehen.</p>
 
 <h2>11. Dienste von anderen Anbietern</h2><p>Beim Laden und Spielen verbindet sich dein Gerät mit diesen Diensten. Sie erhalten dabei technisch nötige Daten wie IP-Adresse, Zeitpunkt und Geräte- oder Browserangaben:</p><ul>
 <li>GitHub Pages (Webseite) und GitHub (App-Download)</li>
@@ -2038,6 +2181,26 @@ body.mock.social #stage{left:0!important;right:50%}
     Object.assign(start.style, mock ? {width:innerWidth/s + "px", height:innerHeight/s + "px", transform:`scale(${s})`} : {width:"", height:"", transform:""});
   }
   addEventListener("resize", fit); fit(); draw(); setInterval(draw, 1000);
+})();
+</script>
+<style>
+#skinopen,#gear{display:none!important}
+body.mock #hero{filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 14px #ff2a3c)}
+body.mock #arm{filter:brightness(.65) blur(1.2px)}
+body.mock #stage{background:radial-gradient(ellipse 45% 48% at 50% 52%,#ff8a9455,transparent 70%)}
+body.mock #plate{top:14px;font-size:19px;background:#08070bd9;border:1px solid #ff2a3c;border-radius:10px;padding:4px 16px;z-index:2}
+#plate small{font-size:11px}
+</style>
+<style>body.ios.mock #hero,body.ios.mock #arm{filter:none}body.ios #start::before{animation:none}</style>
+<script>
+(() => {
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return document.body.classList.add("ios");
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "📳 Vibration testen";
+  b.onclick = () => {
+    const ok = navigator.vibrate?.([500,100,500,100,900]);
+    document.getElementById("smsg").textContent = ok ? "Befehl gesendet. Nichts gespürt? Dann prüfe die Vibrations-Einstellungen am Handy." : "Dieser Browser blockiert die Vibration.";
+  };
+  document.getElementById("sclose").before(b);
 })();
 </script>
 </body>
