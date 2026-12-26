@@ -272,17 +272,23 @@ function reload(){
   reloading = true;
   setTimeout(() => { ammo = 8; reloading = false; }, 1200);
 }
+let boom;
 function sound(hit){
+  if(!boom){   // Begrenzer: laut ohne Verzerren
+    boom = audio.createDynamicsCompressor(); boom.threshold.value = -12; boom.ratio.value = 12;
+    boom.connect(audio.destination);
+  }
   const t = audio.currentTime;
   const play = (src,vol,dur,freq) => {
     const g = audio.createGain(), f = audio.createBiquadFilter();
     f.type = "lowpass"; f.frequency.value = freq;
     g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
-    src.connect(f).connect(g).connect(audio.destination); src.start(t); src.stop(t+dur);
+    src.connect(f).connect(g).connect(boom); src.start(t); src.stop(t+dur);
   };
   const n = audio.createBufferSource(); n.buffer = noise; play(n,1,.28,5000);
   const e = audio.createBufferSource(); e.buffer = noise; play(e,.25,.3,900);
   const o = audio.createOscillator(); o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(40,t+.15); play(o,.9,.18,600);
+  const sub = audio.createOscillator(); sub.frequency.setValueAtTime(90,t); sub.frequency.exponentialRampToValueAtTime(28,t+.35); play(sub,1.4,.4,300);
   if(hit){ const k = audio.createOscillator(); k.type = "square"; k.frequency.value = 1300; play(k,.2,.07,4000); }
 }
 
@@ -355,10 +361,10 @@ $("test").onclick = async () => {
 
 function shoot(q){
   const now = performance.now();
-  if(!running || reloading || now - lastShot < 160) return;
+  if(!running || reloading || now - lastShot < 230) return;
   lastShot = now; q = {x:q.x, y:q.y};
   recoil = 1; flash = 1;
-  navigator.vibrate?.([70,20,30]);   // harter Knall, dann kurzer Nachschlag
+  navigator.vibrate?.([140,25,60]);   // harter Knall, dann kurzer Nachschlag
   ammo--; if(!ammo) reload(); blitz();
   let hit = false, head = false;
   for(const p of people){
@@ -395,10 +401,10 @@ let smoke = [], shells = [];
 const gunScale = () => Math.min(c.height*.55/239, c.width*.6/265);
 
 function gun(step){
-  const s = gunScale(), k = recoil*recoil;
+  const s = gunScale(), k = recoil > .05 ? Math.pow(recoil,1.3) - .18*Math.sin((1-recoil)*Math.PI)*(recoil < .4) : 0;
   const ox = c.width/2 - 62*s, oy = c.height - 212*s;      // Mündung knapp unter dem Fadenkreuz
-  x.save(); x.translate(ox + k*48*s, oy + k*52*s + (reloading ? 45*s : 0)); x.scale(s,s);
-  x.translate(250,230); x.rotate(k*.3); x.translate(-250,-230);   // harter Hochschlag
+  x.save(); x.translate(ox + k*95*s, oy + k*70*s + (reloading ? 45*s : 0)); x.scale(s*(1+k*.3), s*(1+k*.3));   // kommt dir entgegen
+  x.translate(250,230); x.rotate(k*.6); x.translate(-250,-230);   // harter Hochschlag
   x.drawImage(art,0,0,art.width/2,art.height/2);
   if(flash > .25){
     x.globalCompositeOperation = "lighter"; x.translate(68,58); x.rotate(-2.45);
@@ -438,8 +444,9 @@ function loop(now = before){
   }
   const w = c.width, h = c.height;
   x.save();
-  const zoom = 1 + recoil*recoil*.11;
-  x.translate(w/2 + (Math.random()-.5)*recoil*10, h/2 + recoil*recoil*42); x.scale(zoom,zoom); x.translate(-w/2,-h/2);
+  const zoom = 1 + recoil*.28;
+  x.translate(w/2 + (Math.random()-.5)*recoil*30, h/2 + recoil*recoil*40 + (Math.random()-.5)*recoil*20);
+  x.rotate(recoil*recoil*.07); x.scale(zoom,zoom); x.translate(-w/2,-h/2);
   const a = toScreen({x:0,y:0}), b = toScreen({x:1,y:1});
   if(mirrored){ x.translate(w,0); x.scale(-1,1); x.drawImage(v, w-a.x, a.y, a.x-b.x, b.y-a.y); }
   else x.drawImage(v, a.x, a.y, b.x-a.x, b.y-a.y);
@@ -471,7 +478,7 @@ function loop(now = before){
   pops = pops.filter(p => (p.life -= .025*step) > 0);
   for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
   if(running) hud(performance.now());
-  recoil *= Math.pow(.78,step); flash *= Math.pow(.6,step);
+  recoil *= Math.pow(.83,step); flash *= Math.pow(.6,step);
 }
 </script>
 <script type="module">
