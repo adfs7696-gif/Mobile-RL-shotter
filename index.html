@@ -845,5 +845,116 @@ async function start(){
 }
 start().catch(e => gmsg("Anmeldung konnte nicht laden (" + e.message + "). Lade die Seite neu."));
 </script>
+<script type="module">
+// Zusatz: Richtlinien-Fenster, Herzschlag bei wenig Leben, Klopfen am Ende, iPhone-Tick beim Schuss
+const LOW = 35;                 // ab so wenig HP beginnt der Herzschlag
+const KEY = "regeln-ok-v1";     // v2 daraus machen = alle müssen neu zustimmen
+const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; };
+
+document.head.append(el(`<style>
+#rules{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#070b0ef2;padding:20px}
+#rules>div{width:min(340px,100%);background:#0b1116;border:1px solid #ffffff33;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px}
+#rules a{color:#5aaaff;text-decoration:underline}
+#rules input{width:22px;height:22px;flex:none}
+#rules button:disabled{opacity:.4}
+#blood{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;box-shadow:inset 0 0 90px 35px #b00010,inset 0 0 25px 8px #5a0008}
+#rulepage{position:fixed;inset:0;z-index:21;overflow:auto;background:#0c151b;padding:24px;line-height:1.5}
+#rulepage>div{max-width:600px;margin:auto}
+#rulepage h2{color:#ffc36b;font-size:1.1rem}
+.knock{animation:knock .09s linear infinite}
+@keyframes knock{25%{transform:translate(9px,-7px)}75%{transform:translate(-9px,7px)}}
+</style>`));
+
+// ---------- Richtlinien ----------
+function askRules(){
+  let ok = false;
+  try{ ok = localStorage.getItem(KEY) === "1"; }catch{}
+  if(ok || !window.playerName || document.getElementById("rules")) return;
+  const box = el(`<div id="rules" role="dialog" aria-modal="true"><div>
+    <b>Bevor du spielst</b>
+    <span>Bitte lies die <a href="#" id="showrules">Richtlinien</a>.</span>
+    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox">Ich habe sie gelesen und halte mich daran.</label>
+    <button disabled>Ja</button></div></div>`);
+  const check = box.querySelector("input"), yes = box.querySelector("button");
+  check.onchange = () => yes.disabled = !check.checked;
+  yes.onclick = () => { try{ localStorage.setItem(KEY, "1"); }catch{} box.remove(); };
+  box.querySelector("#showrules").onclick = e => {
+    e.preventDefault();
+    const page = el(`<div id="rulepage"><div><h1>Richtlinien</h1>
+<h2>Fair spielen</h2><ul><li>Nicht cheaten: kein veränderter Code, keine Bots, keine Tricks, um Treffer, Leben oder Zeit zu fälschen.</li><li>Fehler nicht ausnutzen, sondern melden.</li></ul>
+<h2>Andere respektieren</h2><ul><li>Ziele nur auf Personen, die mitspielen oder einverstanden sind. Filme keine Fremden.</li><li>Keine Beleidigungen oder anstößigen Benutzernamen.</li><li>Niemanden mit Einladungen nerven.</li></ul>
+<h2>Sicherheit</h2><ul><li>Achte beim Laufen auf deine Umgebung. Nicht an Straßen, Treppen oder Gewässern spielen.</li><li>Spiele nicht dort, wo sich andere bedroht fühlen könnten, zum Beispiel in Schulen, Bahnhöfen oder Läden.</li><li>Das Spiel hat Blut-Effekte, Blitzlicht und Wackeln. Bei Unwohlsein aufhören.</li></ul>
+<h2>Konto und Daten</h2><ul><li>Gespeichert werden deine Google-Anmeldung, dein Benutzername und deine Anrede (bei Firebase).</li><li>Das Kamerabild wird auf deinem Handy ausgewertet und vom Spiel nicht hochgeladen.</li><li>Du kannst dein Konto in den Einstellungen löschen.</li></ul>
+<h2>Bei Verstößen</h2><p>Wer gegen die Richtlinien verstößt, kann gesperrt werden.</p><button>Zurück</button></div></div>`);
+    page.querySelector("button").onclick = () => page.remove();
+    document.body.append(page);
+  };
+  document.body.append(box);
+}
+addEventListener("playername", askRules);
+askRules();
+
+// ---------- Töne ----------
+let ac;
+addEventListener("pointerdown", () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); }, true);
+function tone(freq, at, len, vol){
+  if(!ac) return;
+  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq/2, t + len);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len);
+}
+
+// ---------- Schnelles Klopfen am Ende ----------
+const native = navigator.vibrate?.bind(navigator);
+const canvas = document.getElementById("c");
+function knock(count){
+  native?.(Array.from({length:count*2}, (_, i) => i % 2 ? 35 : 55));
+  for(let i=0;i<count;i++) tone(160, i*.09, .07, .9);
+  canvas.classList.add("knock");
+  setTimeout(() => canvas.classList.remove("knock"), count*90);
+}
+// Das Spiel ruft beim K.O. vibrate(5000) auf: stattdessen klopfen
+Object.defineProperty(navigator, "vibrate", {configurable:true, value: p => {
+  if(p === 5000){ knock(30); return true; }
+  return native ? native(p) : false;
+}});
+if(window.speechSynthesis){
+  const speak = speechSynthesis.speak.bind(speechSynthesis);
+  speechSynthesis.speak = u => { if(u.text.startsWith("Zeit vorbei")) knock(18); speak(u); };
+}
+
+// ---------- Wenig Leben ----------
+let hp = 100, seen = 0;
+const fill = CanvasRenderingContext2D.prototype.fillText;
+CanvasRenderingContext2D.prototype.fillText = function(t, ...rest){
+  const m = /^❤ (\d+)$/.exec(t);      // liest die HP aus der Anzeige unten links
+  if(m){ hp = +m[1]; seen = performance.now(); }
+  return fill.call(this, t, ...rest);
+};
+const running = () => performance.now() - seen < 300;
+const blood = el(`<div id="blood"></div>`);
+document.body.append(blood);
+(function beat(){
+  const low = running() && hp > 0 && hp <= LOW;
+  if(low){
+    blood.style.opacity = 1;
+    setTimeout(() => blood.style.opacity = .45, 250);
+    tone(110, 0, .12, .8); tone(90, .18, .14, .6);   // poch-poch
+    tone(880, 0, .08, .15);                          // Piep
+    native?.([60,110,90]);
+  }else blood.style.opacity = 0;
+  setTimeout(beat, low ? 450 + hp*12 : 200);
+})();
+
+// ---------- iPhone: nur ein echter Fingertipp löst ein Klicken aus ----------
+if(!native && matchMedia("(pointer:coarse)").matches){
+  const pad = el(`<label style="position:fixed;inset:0;display:none;touch-action:none"><input type="checkbox" switch style="position:absolute;opacity:0;pointer-events:none"></label>`);
+  canvas.after(pad);
+  pad.addEventListener("pointerdown", () => canvas.dispatchEvent(new PointerEvent("pointerdown")));
+  setInterval(() => pad.style.display = running() ? "block" : "none", 150);
+}
+</script>
 </body>
 </html>
