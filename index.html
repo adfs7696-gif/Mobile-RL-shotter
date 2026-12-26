@@ -104,8 +104,14 @@ $("go").onclick = async () => {
       const { PoseLandmarker, FilesetResolver } = await import(VER + "/vision_bundle.mjs");
       const files = await FilesetResolver.forVisionTasks(VER + "/wasm"); await step(70);
       const o = { baseOptions:{modelAssetPath:MODELS+"pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:"GPU"}, runningMode:"VIDEO", numPoses:3 };
-      try{ pose = await PoseLandmarker.createFromOptions(files, o); }
-      catch{ o.baseOptions.delegate = "CPU"; pose = await PoseLandmarker.createFromOptions(files, o); }
+      for(let i=0; !pose; i++){
+        try{ pose = await PoseLandmarker.createFromOptions(files, o); }
+        catch(e){
+          if(i >= 4) throw e;
+          o.baseOptions.delegate = "CPU"; $("big").textContent = "Neuer Versuch …";
+          await new Promise(r => setTimeout(r, 1000*i));
+        }
+      }
       loop();
     }
     audio.resume(); await step(100);
@@ -126,11 +132,12 @@ const duel = () => document.querySelector("[name=mode]:checked").value === "duel
 const net = t => $("net").textContent = t;
 const send = m => { if(conn?.open) conn.send(m); };
 let joinCode = new URLSearchParams(location.hash.slice(1)).get("raum");
+let code = "";
 function connect(){
   if(peer) return;
   if(!window.Peer || !window.qrcode){ net("Duell konnte nicht laden. Prüfe das Internet und lade neu."); return; }
   if(location.protocol === "file:"){ net("Fürs Duell muss die Seite online liegen (https)."); return; }
-  const code = Math.random().toString(36).slice(2,8);
+  code ||= Math.random().toString(36).slice(2,8);
   peer = joinCode ? new Peer() : new Peer(PREFIX + code);
   net("Verbinde …");
   peer.on("open", () => {
@@ -141,19 +148,38 @@ function connect(){
     $("link").textContent = url;
     net("Lass deinen Gegner diesen Code scannen"); setTimeout(() => $("net").scrollIntoView({block:"center", behavior:"smooth"}), 100);
   });
-  peer.on("connection", c2 => { if(conn?.open) c2.on("open", () => c2.close()); else setup(c2); });
+  peer.on("connection", setup);
+  peer.on("disconnected", () => setTimeout(() => { if(peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 1500));
   peer.on("error", e => {
-    net(e.type === "peer-unavailable" ? "Raum nicht gefunden. Scanne den Code neu." : "Verbindungsfehler (" + e.type + "). Lade die Seite neu.");
+    if(conn?.open) return;   // die Handys sind schon verbunden, das Spiel läuft weiter
+    if(e.type === "peer-unavailable"){ net("Gastgeber nicht erreichbar, neuer Versuch … Seine Seite muss offen sein."); retry(); }
+    else if(["network","server-error","socket-error","socket-closed","webrtc"].includes(e.type)){ net("Netzwerkproblem, verbinde neu …"); retry(); }
+    else net("Verbindungsfehler (" + e.type + "). Lade die Seite neu.");
   });
 }
+let retryTimer = 0;
+function retry(){
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    if(conn?.open || !peer) return;
+    if(peer.destroyed){ peer = null; return connect(); }
+    if(peer.disconnected) peer.reconnect();
+    else if(joinCode) setup(peer.connect(PREFIX + joinCode, {reliable:true}));
+  }, 2500);
+}
 function setup(c2){
-  conn = c2;
-  c2.on("open", () => { $("qr").innerHTML = ""; $("link").textContent = ""; net("✅ Gegner verbunden! Beide auf \"Runde starten\" tippen."); });
+  const old = conn; conn = c2;
+  if(old && old !== c2) old.close();
+  if(joinCode) setTimeout(() => { if(conn === c2 && !c2.open) retry(); }, 8000);
+  c2.on("open", () => {
+    if(conn !== c2) return;
+    $("qr").innerHTML = ""; $("link").textContent = ""; net("✅ Gegner verbunden! Beide auf \"Runde starten\" tippen.");
+    if(myReady) send({t:"ready"});
+  });
   c2.on("data", receive);
   c2.on("close", () => {
-    conn = null; myReady = foeReady = false;
-    if(running) endRound(false); else $("go").disabled = false;
-    net("Gegner getrennt. Lade die Seite neu für ein neues Duell.");
+    if(conn !== c2) return;
+    foeReady = false; net("Verbindung kurz weg, verbinde neu …"); retry();
   });
 }
 function tryStart(){   // nur der Gastgeber gibt das Startsignal, seine Zeit gilt
@@ -285,15 +311,27 @@ function basis(){
   return {R,U,F};
 }
 addEventListener("deviceorientation", e => { if(e.beta !== null) ori = e; });
+let avgAcc = 9.81;
 addEventListener("devicemotion", e => {
   const a = e.accelerationIncludingGravity, now = performance.now();
-  if(!running || !ori || !a?.x || now-lastStep < 380 || Math.hypot(a.x,a.y,a.z) < 11.6) return;
+  if(!a || a.x == null) return;
+  const m = Math.hypot(a.x,a.y,a.z), jump = m - avgAcc;
+  avgAcc = avgAcc*.9 + m*.1;
+  if(!running || !ori || now-lastStep < 350 || jump < 1.1) return;
   lastStep = now;
   const F = basis().F, l = Math.hypot(F[0],F[1]);
-  if(l > .2){ px += F[0]/l*.6; py += F[1]/l*.6; }   // ein Schritt nach vorn
+  if(l < .2) return;
+  const fx = F[0]/l, fy = F[1]/l;
+  if(med){   // jeder Schritt in seine Richtung bringt dich direkt näher ran
+    const dx = med.x-px, dy = med.y-py, dist = Math.hypot(dx,dy) || 1;
+    if((dx*fx + dy*fy)/dist > .5){ const k = Math.min(.7, dist)/dist; px += dx*k; py += dy*k; return; }
+  }
+  px += fx*.6; py += fy*.6;
 });
 function spawn(now){
-  const a = Math.random()*Math.PI*2, r = 1.8 + Math.random()*1.8;   // 3 bis 6 Schritte, auch hinter dir
+  let a = Math.random()*Math.PI*2;
+  if(ori){ const F = basis().F; a = Math.atan2(F[1],F[0]) + (Math.random()-.5)*1.4; }   // vor dir, nicht hinter der Wand im Rücken
+  const r = 1.5 + Math.random()*.6;   // nur 2 bis 3 Schritte
   med = {x:px+Math.cos(a)*r, y:py+Math.sin(a)*r, until:now+40000};
   say("Ein Medikit liegt bereit");
 }
