@@ -1,0 +1,57 @@
+name: Apps bauen
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, p: android }
+          - { os: macos-26, p: ios }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        if: matrix.p == 'android'
+        with: { distribution: temurin, java-version: 21 }
+      - name: Projekt erzeugen
+        run: |
+          OWNER="${GITHUB_REPOSITORY%/*}"; REPO="${GITHUB_REPOSITORY#*/}"
+          URL="https://${OWNER,,}.github.io/$REPO/"
+          if [ "$(echo "$REPO" | tr A-Z a-z)" = "$(echo "$OWNER" | tr A-Z a-z).github.io" ]; then URL="https://$REPO/"; fi 2>/dev/null
+          mkdir app && cp index.html app/ && cd app && mkdir www && mv index.html www/
+          npm init -y >/dev/null
+          npm i @capacitor/core@8 @capacitor/cli@8 @capacitor/${{ matrix.p }}@8 @capacitor/haptics@8 @capacitor/status-bar@8
+          echo "{\"appId\":\"de.kamerashooter.app\",\"appName\":\"Kamera-Shooter\",\"webDir\":\"www\",\"server\":{\"url\":\"$URL\"}}" > capacitor.config.json
+          npx cap add ${{ matrix.p }}
+        shell: bash
+      - name: APK
+        if: matrix.p == 'android'
+        working-directory: app/android
+        run: |
+          sed -i 's#</manifest>#<uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.VIBRATE"/></manifest>#' app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' app/src/main/AndroidManifest.xml
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/KameraShooter.apk"
+      - name: IPA (unsigniert)
+        if: matrix.p == 'ios'
+        working-directory: app
+        run: |
+          P=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Die Kamera ist dein Spielfeld." $P
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" -c "Add :UISupportedInterfaceOrientations array" -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeRight" -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeLeft" $P
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath out CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload && cp -R out/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr "$GITHUB_WORKSPACE/KameraShooter.ipa" Payload
+      - name: Hochladen
+        env: { GH_TOKEN: '${{ github.token }}' }
+        shell: bash
+        run: |
+          gh release create apps --title Apps --notes "APK und IPA" --latest || true
+          gh release upload apps KameraShooter.* --clobber
