@@ -1513,29 +1513,35 @@ body.ingame #dl{display:none}
 </style>
 <script>
 (() => {
+  const fire = document.getElementById("fire"); let timer = 0, began = 0, looping = false;
+  function stop(){ clearInterval(timer); if(looping) navigator.vibrate?.(0); looping = false; }
+  fire.addEventListener("pointerdown", () => {
+    stop(); began = performance.now();
+    timer = setInterval(() => {
+      if(!document.body.classList.contains("ingame") || !document.getElementById("pmenu").hidden) return stop();
+      if(performance.now()-began < 450) return;   // erst der Stoß vom Schuss, dann die Schleife
+      looping = true; navigator.vibrate?.(400);
+    }, 150);
+  });
+  for(const e of ["pointerup","pointercancel","blur"]) addEventListener(e, stop);
+})();
+</script>
+<script>
+// APK-Download: nur auf Android im Browser, nur in der Lobby
+(() => {
   const d = document, start = d.getElementById("start");
-  if(!start || window.Capacitor?.isNativePlatform?.()) return;
-  // Adresse der Downloads aus der GitHub-Pages-Adresse ableiten
+  if(!start || !/Android/i.test(navigator.userAgent) || window.Capacitor?.isNativePlatform?.()) return;
   const owner = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "";
   const repo = location.pathname.split("/").filter(x => x && !x.endsWith(".html"))[0] || location.hostname;
-  const file = n => owner ? `https://github.com/${owner}/${repo}/releases/latest/download/${n}` : n;
-  const GUIDE = {
-    apk:["Android","KameraShooter.apk",["Datei herunterladen und öffnen","Wenn gefragt: <b>Installation aus dieser Quelle erlauben</b>","<b>Installieren</b> tippen. Die APK ist schon signiert","Kamera erlauben und spielen"]],
-    ipa:["iPhone","KameraShooter.ipa",["Am <b>PC oder Mac</b>: Sideloadly von sideloadly.io installieren (Windows braucht iTunes und iCloud von Apples Webseite)","Die IPA auf dem Computer herunterladen","iPhone per Kabel anschließen und <b>Vertrauen</b> tippen","IPA in Sideloadly ziehen, Apple-ID eingeben, <b>Start</b>. Das Signieren passiert dabei von selbst","iPhone: Einstellungen → Allgemein → VPN &amp; Geräteverwaltung → deiner Apple-ID vertrauen","Einstellungen → Datenschutz &amp; Sicherheit → <b>Entwicklermodus</b> an","Automatisch erneuern: in Sideloadly die Auto-Aktualisierung anlassen. Der Computer muss dafür ab und zu an und im selben WLAN sein, sonst läuft die App nach 7 Tagen ab"]]
-  };
+  const url = owner ? `https://github.com/${owner}/${repo}/releases/latest/download/KameraShooter.apk` : "KameraShooter.apk";
   const btn = d.createElement("button"); btn.id = "dl"; btn.type = "button"; btn.setAttribute("aria-label","App herunterladen");
   btn.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>';
+  btn.onclick = () => {
+    const e = d.createElement("div"); e.id = "dlbox";
+    e.innerHTML = `<div><h2>Android-App</h2><a href="${url}">APK herunterladen</a><ol><li>Heruntergeladene Datei öffnen</li><li>Wenn gefragt: <b>Installation aus dieser Quelle erlauben</b></li><li><b>Installieren</b> tippen</li><li>App öffnen und Kamera erlauben</li></ol><button type="button">Schließen</button></div>`;
+    e.querySelector("button").onclick = () => e.remove(); d.body.append(e);
+  };
   start.append(btn);
-  function show(key){
-    d.getElementById("dlbox")?.remove();
-    const g = GUIDE[key], e = d.createElement("div"); e.id = "dlbox";
-    e.innerHTML = "<div>" + (g ? `<h2>${g[0]}</h2><a href="${file(g[1])}" download>${g[1]} herunterladen</a><ol>${g[2].map(x => `<li>${x}</li>`).join("")}</ol>`
-      : `<h2>Als App spielen</h2><a href="#" data-k="apk">Android (APK)</a><a href="#" data-k="ipa">iPhone (IPA)</a>`) + `<button type="button">${g ? "Zurück" : "Schließen"}</button></div>`;
-    e.querySelectorAll("[data-k]").forEach(a => a.onclick = ev => { ev.preventDefault(); show(a.dataset.k); });
-    e.querySelector("button").onclick = () => g ? show() : e.remove();
-    d.body.append(e);
-  }
-  btn.onclick = () => show();
 })();
 </script>
 </body>
