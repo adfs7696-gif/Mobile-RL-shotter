@@ -34,6 +34,9 @@
   #go{background:linear-gradient(#ffc93c,#f08a00);color:#1b1205;font-size:1.6rem;padding:16px;border-radius:14px;box-shadow:0 6px 0 #8a4c00}
   #test{background:transparent;color:#ffffffaa;font-size:.85rem}
   .plus{border-radius:50%;top:38%}
+  #duel{display:none;flex-direction:column;align-items:center;gap:8px}
+  #qr svg{width:200px;height:200px;background:#fff;border-radius:10px;display:block}
+  #link{font-size:.75rem;word-break:break-all;opacity:.7;user-select:text;-webkit-user-select:text}
 </style>
 </head>
 <body>
@@ -45,7 +48,8 @@
   <h1>Kamera-Shooter</h1>
   <p id="msg">Ziele mit dem Fadenkreuz und tippe zum Schießen. Medikits liegen am Boden: hinlaufen, ducken, Kamera kurz mit der Hand verdecken.</p>
   <h2>Modus</h2>
-  <div class="row"><label><input type="radio" name="mode" checked><span>Solo-Jagd</span></label><label><input type="radio" name="mode" disabled><span>Duell, bald</span></label></div>
+  <div class="row"><label><input type="radio" name="mode" value="solo" checked><span>Solo-Jagd</span></label><label><input type="radio" name="mode" value="duel"><span>Duell</span></label></div>
+  <div id="duel"><div id="qr"></div><b id="net"></b><span id="link"></span></div>
   <h2>Wie lange dauert die Runde?</h2>
   <div class="row"><label><input type="radio" name="min" value="3"><span>3 Min</span></label><label><input type="radio" name="min" value="4"><span>4 Min</span></label><label><input type="radio" name="min" value="5" checked><span>5 Min</span></label><label><input type="radio" name="min" value="6"><span>6 Min</span></label><label><input type="radio" name="min" value="16"><span>16 Min</span></label><label><input type="radio" name="min" value="18"><span>18 Min</span></label><label><input type="radio" name="min" value="20"><span>20 Min</span></label></div>
   <button id="go">Runde starten</button>
@@ -55,6 +59,8 @@
 <button id="light">🔦 Licht aus</button>
 <video id="v" playsinline muted hidden></video>
 
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
 const VER = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODELS = "https://storage.googleapis.com/mediapipe-models/";
@@ -83,6 +89,7 @@ async function countdown(){
   $("load").style.display = "none"; startRound();
 }
 $("go").onclick = async () => {
+  if(duel() && !conn?.open){ $("msg").textContent = "Noch kein Gegner verbunden. Er muss zuerst deinen QR-Code scannen."; return; }
   $("go").disabled = true;
   window.speechSynthesis?.speak(new SpeechSynthesisUtterance(""));   // Stimme freischalten
   for(const E of [window.DeviceMotionEvent, window.DeviceOrientationEvent]) E?.requestPermission?.().catch(() => {});   // iPhone fragt nach Bewegungssensoren
@@ -102,13 +109,85 @@ $("go").onclick = async () => {
       loop();
     }
     audio.resume(); await step(100);
-    await countdown();
+    if(!duel()) return await countdown();
+    $("load").style.display = "none"; myReady = true; send({t:"ready"});
+    net("Warte, bis dein Gegner auf \"Runde starten\" tippt …"); tryStart();
   }catch(e){
     $("load").style.display = "none"; $("go").disabled = false;
     $("msg").textContent = "Start fehlgeschlagen (" + e.message + "). Erlaube die Kamera und prüfe das Internet.";
   }
 };
-document.querySelectorAll(".plus").forEach(b => b.onclick = () => $("msg").textContent = "Mitspieler hinzufügen kommt bald.");
+document.querySelectorAll(".plus").forEach(b => b.onclick = () => document.querySelector("[name=mode][value=duel]").click());
+
+// ---------- Duell: zwei Handys verbinden sich direkt (PeerJS) ----------
+let peer = null, conn = null, myReady = false, foeReady = false, foeHp = 100, deaths = 0, dead = false, hurt = 0, round = 0;
+const PREFIX = "kamerashooter-";
+const duel = () => document.querySelector("[name=mode]:checked").value === "duel";
+const net = t => $("net").textContent = t;
+const send = m => { if(conn?.open) conn.send(m); };
+let joinCode = new URLSearchParams(location.hash.slice(1)).get("raum");
+function connect(){
+  if(peer) return;
+  if(!window.Peer || !window.qrcode){ net("Duell konnte nicht laden. Prüfe das Internet und lade neu."); return; }
+  if(location.protocol === "file:"){ net("Fürs Duell muss die Seite online liegen (https)."); return; }
+  const code = Math.random().toString(36).slice(2,8);
+  peer = joinCode ? new Peer() : new Peer(PREFIX + code);
+  net("Verbinde …");
+  peer.on("open", () => {
+    if(joinCode) return setup(peer.connect(PREFIX + joinCode, {reliable:true}));
+    const url = location.href.split("#")[0] + "#raum=" + code;
+    const q = qrcode(0, "M"); q.addData(url); q.make();
+    $("qr").innerHTML = q.createSvgTag({scalable:true});
+    $("link").textContent = url;
+    net("Lass deinen Gegner diesen Code scannen"); setTimeout(() => $("net").scrollIntoView({block:"center", behavior:"smooth"}), 100);
+  });
+  peer.on("connection", c2 => { if(conn?.open) c2.on("open", () => c2.close()); else setup(c2); });
+  peer.on("error", e => {
+    net(e.type === "peer-unavailable" ? "Raum nicht gefunden. Scanne den Code neu." : "Verbindungsfehler (" + e.type + "). Lade die Seite neu.");
+  });
+}
+function setup(c2){
+  conn = c2;
+  c2.on("open", () => { $("qr").innerHTML = ""; $("link").textContent = ""; net("✅ Gegner verbunden! Beide auf \"Runde starten\" tippen."); });
+  c2.on("data", receive);
+  c2.on("close", () => {
+    conn = null; myReady = foeReady = false;
+    if(running) endRound(false); else $("go").disabled = false;
+    net("Gegner getrennt. Lade die Seite neu für ein neues Duell.");
+  });
+}
+function tryStart(){   // nur der Gastgeber gibt das Startsignal, seine Zeit gilt
+  if(joinCode || !myReady || !foeReady) return;
+  const min = +document.querySelector("[name=min]:checked").value;
+  send({t:"start", min}); begin(min);
+}
+function begin(min){
+  myReady = foeReady = false;
+  document.querySelector(`[name=min][value="${min}"]`).checked = true;
+  countdown();
+}
+function receive(m){
+  if(m.t === "ready"){ foeReady = true; if(!myReady) net("Dein Gegner ist bereit. Tippe auf \"Runde starten\"."); tryStart(); }
+  else if(m.t === "start") begin(m.min);
+  else if(!running) return;
+  else if(m.t === "hp") foeHp = m.hp;
+  else if(m.t === "ko"){ kos++; foeHp = 0; say("K.O.!"); }
+  else if(m.t === "stop") endRound(false);
+  else if(m.t === "hit" && !dead){
+    me = Math.max(0, me - m.dmg); hurt = 1; navigator.vibrate?.(250);
+    send({t:"hp", hp:me});
+    if(!me){
+      dead = true; deaths++; send({t:"ko"}); say("Du bist K.O.");
+      const r = round;
+      setTimeout(() => { if(r === round && running){ me = 100; dead = false; ammo = 8; reloading = false; send({t:"hp", hp:me}); say("Weiter!"); } }, 5000);
+    }
+  }
+}
+document.querySelectorAll("[name=mode]").forEach(r => r.onchange = () => {
+  $("duel").style.display = duel() ? "flex" : "none";
+  if(duel()) connect();
+});
+if(joinCode) document.querySelector("[name=mode][value=duel]").click();
 
 function toScreen(p){
   const s = Math.max(c.width/v.videoWidth, c.height/v.videoHeight), w = v.videoWidth*s, h = v.videoHeight*s;
@@ -179,6 +258,7 @@ function say(t){
 }
 function startRound(){
   const min = +document.querySelector("[name=min]:checked").value;
+  foeHp = 100; deaths = 0; dead = false; hurt = 0; round++;
   tracks = []; people = []; pops = []; nextId = 1; kos = 0; ammo = 8; me = 100; medCount = 0; med = null; said = {}; reloading = false;
   const now = performance.now(); endAt = now + min*60000; nextMed = now + 8000 + Math.random()*10000; running = true;
   $("start").style.display = "none"; $("flip").style.display = $("round").style.display = "block";
@@ -188,8 +268,10 @@ function endRound(finished){
   running = false; med = null; lamp = false; torch(false);
   $("light").style.display = "none"; $("light").textContent = "🔦 Licht aus";
   $("start").style.display = "flex"; $("flip").style.display = $("round").style.display = "none"; $("go").disabled = false;
-  $("msg").textContent = `${finished ? "Zeit vorbei!" : "Runde beendet."} K.O.: ${kos}, Medikits: ${medCount}`;
-  if(finished) say("Zeit vorbei! " + kos + " mal K.O.");
+  const result = duel() ? `Du ${kos} : ${deaths} Gegner` : `K.O.: ${kos}`;
+  $("msg").textContent = `${finished ? "Zeit vorbei!" : "Runde beendet."} ${result}, Medikits: ${medCount}`;
+  if(finished) say("Zeit vorbei! " + (duel() ? (kos > deaths ? "Du gewinnst!" : kos < deaths ? "Du verlierst!" : "Unentschieden!") : kos + " mal K.O."));
+  if(duel() && conn?.open) net("✅ Verbunden. Revanche? Beide auf \"Runde starten\" tippen.");
 }
 // Lage und Schritte des Handys
 let ori = null, px = 0, py = 0, lastStep = 0, covered = 0, lightAvg = 100;
@@ -247,7 +329,7 @@ function medkit(now){
   text(hint, w/2, 80, 16, "#fff");
   if(near && handOver()){
     covered ||= now;
-    if(now-covered > 350){ me = Math.min(100,me+25); ammo = 8; reloading = false; medCount++; med = null; covered = 0; nextMed = now+15000; say("Geheilt"); }
+    if(now-covered > 350){ me = Math.min(100,me+25); ammo = 8; reloading = false; medCount++; med = null; covered = 0; nextMed = now+15000; say("Geheilt"); send({t:"hp", hp:me}); }
   }else{ covered = 0; if(!near) handOver(); }
 }
 function panel(px,py,w,h){ x.fillStyle = "#0b1014cc"; x.beginPath(); x.roundRect ? x.roundRect(px,py,w,h,12) : x.rect(px,py,w,h); x.fill(); }
@@ -365,7 +447,7 @@ $("test").onclick = async () => {
 
 function shoot(q){
   const now = performance.now();
-  if(!running || reloading || now - lastShot < 230) return;
+  if(!running || dead || reloading || now - lastShot < 230) return;
   lastShot = now; q = {x:q.x, y:q.y};
   recoil = 1; flash = 1;
   if(navigator.vibrate) navigator.vibrate([140,25,60]); else iosTick();   // harter Knall, dann kurzer Nachschlag
@@ -377,6 +459,15 @@ function shoot(q){
       const k = Math.max(0, Math.min(1, ((q.x-s.a.x)*dx+(q.y-s.a.y)*dy)/(dx*dx+dy*dy||1)));
       return Math.hypot(q.x-s.a.x-k*dx, q.y-s.a.y-k*dy) <= s.r;
     });
+    if(part && duel()){   // im Duell zählt jede erkannte Person als Gegner
+      if(foeHp > 0){
+        const dmg = DAMAGE[part.name]; head = part.name === "Kopf"; hit = true;
+        send({t:"hit", dmg}); foeHp = Math.max(0, foeHp - dmg);
+        if(head && foeHp) say("Kopftreffer!");
+        pops.push({...q, text:"-" + dmg + " HP", sub:head ? "Kopftreffer!" : part.name, life:1});
+      }
+      break;
+    }
     if(part && p.t.hp > 0){
       const dmg = DAMAGE[part.name]; head = part.name === "Kopf"; hit = true;
       p.t.hp = Math.max(0, p.t.hp - dmg);
@@ -393,7 +484,7 @@ function shoot(q){
 
 c.addEventListener("pointerdown", () => shoot({x:c.width/2,y:c.height/2}));   // Schuss immer in die Mitte
 addEventListener("keydown", e => { if(e.code === "Space" && !e.repeat) shoot({x:c.width/2,y:c.height/2}); });
-$("round").onclick = () => endRound(false);
+$("round").onclick = () => { send({t:"stop"}); endRound(false); };
 $("flip").onclick = async () => {
   facing = facing === "user" ? "environment" : "user";
   try{ await camera(); }catch{ $("flip").textContent = "Wechsel nicht möglich"; }
@@ -466,8 +557,9 @@ function loop(now = before){
     }
     const top = Math.max(30, p.head.y - p.size*.7);
     x.fillStyle = "#0008"; x.fillRect(p.head.x-40, top, 80, 7);
-    x.fillStyle = "#ff4038"; x.fillRect(p.head.x-40, top, .8*p.t.hp, 7);
-    text(p.t.hp ? p.t.hp + " HP" : "K.O.", p.head.x, top-6, 16, "#fff");
+    x.fillStyle = "#ff4038"; const hp = duel() ? foeHp : p.t.hp;
+    x.fillRect(p.head.x-40, top, .8*hp, 7);
+    text(hp ? hp + " HP" : "K.O.", p.head.x, top-6, 16, "#fff");
   }
 
   const t = {x:w/2,y:h/2}, gap = 7 + recoil*18;
@@ -481,6 +573,8 @@ function loop(now = before){
   gun(step);
   pops = pops.filter(p => (p.life -= .025*step) > 0);
   for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
+  if(hurt > .02){ x.fillStyle = `rgba(230,20,30,${hurt*.55})`; x.fillRect(0,0,w,h); hurt *= Math.pow(.93,step); }
+  if(running && dead){ x.fillStyle = "#300008bb"; x.fillRect(0,0,w,h); text("K.O.! Gleich geht's weiter", w/2, h/2 - 40, 26, "#fff"); }
   if(running) hud(performance.now());
   recoil *= Math.pow(.83,step); flash *= Math.pow(.6,step);
 }
