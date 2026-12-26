@@ -272,6 +272,10 @@ function reload(){
   reloading = true;
   setTimeout(() => { ammo = 8; reloading = false; }, 1200);
 }
+// iPhone: Umschalten eines Schalters gibt ein kurzes haptisches Klicken (nicht in jeder iOS-Version)
+const tick = document.createElement("label"); tick.style.display = "none";
+tick.innerHTML = '<input type="checkbox" switch>'; document.body.append(tick);
+function iosTick(){ tick.click(); setTimeout(() => tick.click(), 60); }
 let boom;
 function sound(hit){
   if(!boom){   // Begrenzer: laut ohne Verzerren
@@ -364,7 +368,7 @@ function shoot(q){
   if(!running || reloading || now - lastShot < 230) return;
   lastShot = now; q = {x:q.x, y:q.y};
   recoil = 1; flash = 1;
-  navigator.vibrate?.([140,25,60]);   // harter Knall, dann kurzer Nachschlag
+  if(navigator.vibrate) navigator.vibrate([140,25,60]); else iosTick();   // harter Knall, dann kurzer Nachschlag
   ammo--; if(!ammo) reload(); blitz();
   let hit = false, head = false;
   for(const p of people){
