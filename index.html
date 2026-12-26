@@ -37,15 +37,25 @@
   #duel{display:none;flex-direction:column;align-items:center;gap:8px}
   #qr svg{width:200px;height:200px;background:#fff;border-radius:10px;display:block}
   #link{font-size:.75rem;word-break:break-all;opacity:.7;user-select:text;-webkit-user-select:text}
+  #gate{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;text-align:center;background:#0c151b}
+  #gate .lobby{width:min(340px,90vw)}
+  #nick{font:700 1.1rem system-ui;padding:12px;border-radius:8px;border:2px solid #ffffff44;background:#ffffff0d;color:#fff;text-align:center;user-select:text;-webkit-user-select:text}
+  #who{color:#ffc36b;font-weight:700}
 </style>
 </head>
 <body>
+<div id="gate"><div class="lobby"><h1>Kamera-Shooter</h1><p id="gmsg">Lädt …</p>
+  <button id="google" hidden>Mit Google anmelden</button>
+  <input id="nick" maxlength="16" placeholder="Dein Name" autocomplete="off" autocapitalize="off" hidden>
+  <button id="nickok" hidden>Los geht's</button>
+</div></div>
 <canvas id="c"></canvas>
 <button id="flip">Kamera wechseln</button>
 <button id="round">Lobby</button>
 <div id="start"><div id="stage"><canvas id="hero"></canvas>
   <button class="plus" style="left:4%">+</button><button class="plus" style="right:4%">+</button></div><div class="lobby">
   <h1>Kamera-Shooter</h1>
+  <div id="who"></div>
   <p id="msg">Ziele mit dem Fadenkreuz und tippe zum Schießen. Medikits liegen am Boden: hinlaufen, ducken, Kamera kurz mit der Hand verdecken.</p>
   <h2>Modus</h2>
   <div class="row"><label><input type="radio" name="mode" value="solo" checked><span>Solo-Jagd</span></label><label><input type="radio" name="mode" value="duel"><span>Duell</span></label></div>
@@ -133,6 +143,8 @@ const net = t => $("net").textContent = t;
 const send = m => { if(conn?.open) conn.send(m); };
 let joinCode = new URLSearchParams(location.hash.slice(1)).get("raum");
 let code = "";
+let foeName = "Gegner";
+addEventListener("playername", () => send({t:"name", name:window.playerName}));
 function connect(){
   if(peer) return;
   if(!window.Peer || !window.qrcode){ net("Duell konnte nicht laden. Prüfe das Internet und lade neu."); return; }
@@ -174,6 +186,7 @@ function setup(c2){
   c2.on("open", () => {
     if(conn !== c2) return;
     $("qr").innerHTML = ""; $("link").textContent = ""; net("✅ Gegner verbunden! Beide auf \"Runde starten\" tippen.");
+    if(window.playerName) send({t:"name", name:window.playerName});
     if(myReady) send({t:"ready"});
   });
   c2.on("data", receive);
@@ -192,8 +205,18 @@ function begin(min){
   document.querySelector(`[name=min][value="${min}"]`).checked = true;
   countdown();
 }
+let ring = null;
+function koEffect(){
+  navigator.vibrate?.(5000);   // iPhones können das im Browser nicht
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = 5200;
+  g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.18, t+.05);
+  g.gain.setValueAtTime(.18, t+2); g.gain.exponentialRampToValueAtTime(.001, t+5);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t+5); ring = o;
+}
 function receive(m){
-  if(m.t === "ready"){ foeReady = true; if(!myReady) net("Dein Gegner ist bereit. Tippe auf \"Runde starten\"."); tryStart(); }
+  if(m.t === "name") foeName = String(m.name).slice(0,16);
+  else if(m.t === "ready"){ foeReady = true; if(!myReady) net("Dein Gegner ist bereit. Tippe auf \"Runde starten\"."); tryStart(); }
   else if(m.t === "start") begin(m.min);
   else if(!running) return;
   else if(m.t === "hp") foeHp = m.hp;
@@ -203,7 +226,7 @@ function receive(m){
     me = Math.max(0, me - m.dmg); hurt = 1; navigator.vibrate?.(250);
     send({t:"hp", hp:me});
     if(!me){
-      dead = true; deaths++; send({t:"ko"}); say("Du bist K.O.");
+      dead = true; deaths++; send({t:"ko"}); koEffect();
       const r = round;
       setTimeout(() => { if(r === round && running){ me = 100; dead = false; ammo = 8; reloading = false; send({t:"hp", hp:me}); say("Weiter!"); } }, 5000);
     }
@@ -291,7 +314,7 @@ function startRound(){
   $("light").style.display = "block";
 }
 function endRound(finished){
-  running = false; med = null; lamp = false; torch(false);
+  running = false; med = null; lamp = false; torch(false); ring?.stop(); ring = null; navigator.vibrate?.(0);
   $("light").style.display = "none"; $("light").textContent = "🔦 Licht aus";
   $("start").style.display = "flex"; $("flip").style.display = $("round").style.display = "none"; $("go").disabled = false;
   const result = duel() ? `Du ${kos} : ${deaths} Gegner` : `K.O.: ${kos}`;
@@ -516,8 +539,10 @@ function shoot(q){
   }
   sound(hit); eject();
   if(head) setTimeout(() => sound(true), 90);
-  for(let i=0;i<18;i++){ const a = Math.random()*7, s = 2+Math.random()*9;
-    parts.push({...q, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:1, color:hit ? "#ff4038" : "#ffd866"}); }
+  for(let i=0;i<(hit ? (head ? 60 : 38) : 18);i++){ const a = Math.random()*7, s = 2+Math.random()*9;
+    parts.push(hit
+      ? {...q, vx:Math.cos(a)*s*.8, vy:Math.sin(a)*s*.8 - 4, g:.55, size:1.5+Math.random()*4, life:1.3, color:["#c4101c","#e01b24","#8f0a12"][i%3]}
+      : {...q, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:1, color:"#ffd866"}); }
 }
 
 c.addEventListener("pointerdown", () => shoot({x:c.width/2,y:c.height/2}));   // Schuss immer in die Mitte
@@ -593,7 +618,8 @@ function loop(now = before){
       if(s.a === s.b) x.arc(s.a.x,s.a.y,s.r*.6,0,7); else { x.moveTo(s.a.x,s.a.y); x.lineTo(s.b.x,s.b.y); }
       x.stroke();
     }
-    const top = Math.max(30, p.head.y - p.size*.7);
+    const top = Math.max(56, p.head.y - p.size*.7);
+    if(duel()) text(foeName, p.head.x, top-26, 19, "#ffd23c");
     x.fillStyle = "#0008"; x.fillRect(p.head.x-40, top, 80, 7);
     x.fillStyle = "#ff4038"; const hp = duel() ? foeHp : p.t.hp;
     x.fillRect(p.head.x-40, top, .8*hp, 7);
@@ -605,14 +631,14 @@ function loop(now = before){
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ x.moveTo(t.x+dx*gap,t.y+dy*gap); x.lineTo(t.x+dx*(gap+11),t.y+dy*(gap+11)); }
   x.stroke();
 
-  parts = parts.filter(p => (p.life -= .06*step) > 0);
-  for(const p of parts){ p.x += p.vx*step; p.y += p.vy*step; x.globalAlpha = p.life; x.fillStyle = p.color; x.fillRect(p.x-2,p.y-2,4,4); }
+  parts = parts.filter(p => (p.life -= .05*step) > 0);
+  for(const p of parts){ p.vy += (p.g||0)*step; p.x += p.vx*step; p.y += p.vy*step; x.globalAlpha = Math.min(1,p.life); x.fillStyle = p.color; x.beginPath(); x.arc(p.x,p.y,p.size||2,0,7); x.fill(); }
   x.globalAlpha = 1;
   gun(step);
   pops = pops.filter(p => (p.life -= .025*step) > 0);
   for(const p of pops){ const y = p.y - (1-p.life)*80; text(p.text,p.x,y,34,"#ff4038"); text(p.sub,p.x,y+20,15,"#fff"); }
   if(hurt > .02){ x.fillStyle = `rgba(230,20,30,${hurt*.55})`; x.fillRect(0,0,w,h); hurt *= Math.pow(.93,step); }
-  if(running && dead){ x.fillStyle = "#300008bb"; x.fillRect(0,0,w,h); text("K.O.! Gleich geht's weiter", w/2, h/2 - 40, 26, "#fff"); }
+  if(running && dead){ x.fillStyle = "#300008bb"; x.fillRect(0,0,w,h); text("K.O.! Gleich geht's weiter", w/2 + (Math.random()-.5)*8, h/2 - 40 + (Math.random()-.5)*8, 26, "#fff"); }
   if(running) hud(performance.now());
   recoil *= Math.pow(.83,step); flash *= Math.pow(.6,step);
 }
@@ -659,6 +685,55 @@ r.setAnimationLoop(t => {
   hero.rotation.y = -.28; hero.scale.y = 1 + Math.sin(t/800)*.004;   // steht still und atmet
   r.render(scene,cam);
 });
+</script>
+<script type="module">
+// ---------- Konto: Google-Anmeldung und einmaliger Benutzername ----------
+const $ = id => document.getElementById(id);
+const say = t => $("gmsg").textContent = t;
+const valid = n => /^[A-Za-z0-9_]{3,16}$/.test(n);
+const show = (...ids) => ["google","nick","nickok"].forEach(id => $(id).hidden = !ids.includes(id));
+function done(name){
+  window.playerName = name; $("who").textContent = "Angemeldet als " + name;
+  $("gate").style.display = "none"; dispatchEvent(new Event("playername"));
+}
+function askName(text, save){
+  say(text); show("nick","nickok");
+  $("nickok").onclick = async () => {
+    const name = $("nick").value.trim();
+    if(!valid(name)) return say("3 bis 16 Zeichen: Buchstaben, Zahlen oder _");
+    $("nickok").disabled = true;
+    try{ await save(name); done(name); }
+    catch(e){ say(e.message === "vergeben" ? "Der Name ist schon vergeben. Nimm einen anderen." : "Speichern ging nicht (" + (e.code || e.message) + ")."); }
+    $("nickok").disabled = false;
+  };
+}
+async function start(){
+  const config = (await import("./firebase-config.js").catch(() => ({}))).default;
+  if(!config){   // ohne Firebase: Name nur auf diesem Gerät
+    let old = null; try{ old = localStorage.getItem("name"); }catch{}
+    if(old && valid(old)) return done(old);
+    return askName("Wie willst du heißen?", async n => { try{ localStorage.setItem("name", n); }catch{} });
+  }
+  const base = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+  const [{initializeApp}, A, F] = await Promise.all(["app","auth","firestore"].map(m => import(base + m + ".js")));
+  const app = initializeApp(config), auth = A.getAuth(app), db = F.getFirestore(app);
+  $("google").onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider())
+    .catch(e => say("Anmeldung ging nicht (" + e.code + "). Öffne die Seite direkt in Safari oder Chrome."));
+  A.onAuthStateChanged(auth, async user => {
+    if(!user){ say("Melde dich an, um zu spielen."); return show("google"); }
+    try{
+      say("Lädt dein Konto …"); show();
+      const me = F.doc(db, "spieler", user.uid), snap = await F.getDoc(me);
+      if(snap.exists()) return done(snap.data().name);
+      askName("Such dir deinen Benutzernamen aus. Er bleibt für immer.", name => F.runTransaction(db, async tx => {
+        const slot = F.doc(db, "namen", name.toLowerCase());
+        if((await tx.get(slot)).exists()) throw new Error("vergeben");
+        tx.set(slot, {uid:user.uid}); tx.set(me, {name});
+      }));
+    }catch(e){ say("Konto laden ging nicht (" + (e.code || e.message) + "). Lade die Seite neu."); }
+  });
+}
+start().catch(e => say("Anmeldung konnte nicht laden (" + e.message + "). Lade die Seite neu."));
 </script>
 </body>
 </html>
