@@ -959,18 +959,42 @@ const gunScale = () => Math.min(c.height*.55/239, c.width*.6/265);
 function gun(step){
   const s = gunScale(), g = W[wp], u = c.height/420;
   if(!(aiming && wp === "Sniper")){
-    const L = g.len, F = g.fat, box = (X,Y,w,h,r,col) => { x.fillStyle = col; x.beginPath(); x.roundRect ? x.roundRect(X,Y,w,h,r) : x.rect(X,Y,w,h); x.fill(); };
+    const L = g.len;
     x.save(); x.translate(c.width/2 + (aiming ? 0 : 105*u) + recoil*40*u, c.height + (recoil*55 + (reloading ? 90 : 0))*u);
     x.rotate((aiming ? 0 : -.42) + recoil*.22); x.scale(u*.66,u*.66);
-    box(-48,-30,104,190,40,"#14161a");                                  // Ärmel
-    box(-F/2,-110-L,F,L+20,6,"#24272d"); box(-F/2+5,-110-L,6,L,3,"#565c66");   // Lauf und Lichtkante
-    if(wp === "Sniper"){ box(-11,-250,22,130,11,"#0c0d10"); box(-17,-262,34,22,8,"#2d3138"); box(-7,-112-L-26,14,30,3,"#0c0d10"); }
-    if(wp === "Shotgun"){ box(-3,-110-L,6,L,2,"#0c0d10"); box(-28,-215,56,52,12,"#7a4a22"); }
-    if(wp === "Sprayer") box(F/2-4,-190,26,70,6,"#0c0d10");
-    box(-5,-116-L,10,12,2,"#0c0d10"); box(-28,-135,56,55,10,"#1b1d22");
-    box(-58,-100,112,95,34,"#1f2126");                                   // Handschuh
-    for(let i=0;i<4;i++) box(-62+i*4,-98+i*22,54,19,10,"#2b2e35");       // Finger
-    box(18,-128,30,66,15,"#2b2e35"); box(2,-70,40,30,9,"#15171b"); box(-40,6,88,16,8,"#3a3e46");
+    const box = (X,Y,w,h,r,col) => { x.fillStyle = col; x.beginPath(); x.roundRect ? x.roundRect(X,Y,w,h,r) : x.rect(X,Y,w,h); x.fill(); };
+    const metal = (X,Y,w,h,r=4,a="#0b0d10",m="#59616c") => {   // runder Stahl mit Lichtkante
+      const gr = x.createLinearGradient(X,0,X+w,0); gr.addColorStop(0,a); gr.addColorStop(.28,m); gr.addColorStop(.55,"#2a2f37"); gr.addColorStop(1,a); box(X,Y,w,h,r,gr); };
+    const lines = (X,Y,w,n,d) => { for(let i=0;i<n;i++){ box(X,Y+i*d,w,3,1,"#07080a"); box(X,Y+i*d+3,w,1,0,"#ffffff24"); } };
+    const top = -110-L;
+    box(-52,-20,112,200,38,"#232a1e"); lines(-44,30,96,3,26);                   // Ärmel
+    if(wp === "Pistole"){
+      metal(-24,top,48,L+25,7); lines(-22,-78,44,6,8);                          // Schlitten
+      box(-8,top-5,16,12,3,"#050607"); box(-3,top+8,6,9,1,"#e8e8e8");             // Mündung, Korn
+      metal(-30,-92,60,26,5); box(8,top+38,13,34,3,"#050607");                  // Griffstück, Auswurf
+      box(-19,-86,9,14,2,"#050607"); box(10,-86,9,14,2,"#050607");              // Kimme
+    } else if(wp === "Sniper"){
+      metal(-9,top,18,L-70,3); box(-15,top-14,30,30,4,"#111317"); lines(-15,top-9,30,3,7);   // Lauf, Bremse
+      metal(-27,-190,54,140,9,"#1b2117","#66714f");                             // Schaft
+      metal(-20,-300,40,190,12); metal(-29,-318,58,42,14); metal(-27,-128,54,34,12);        // Zielfernrohr
+      x.fillStyle = "#2f7fb5"; x.beginPath(); x.ellipse(0,-312,19,7,0,0,7); x.fill(); metal(20,-222,24,26,8);
+      metal(24,-120,42,9,4); x.fillStyle = "#3a4048"; x.beginPath(); x.arc(68,-115,10,0,7); x.fill();   // Kammerstängel
+    } else if(wp === "Shotgun"){
+      metal(-21,top,21,L,5); metal(0,top,21,L,5); box(-17,top-3,13,10,5,"#050607"); box(4,top-3,13,10,5,"#050607");  // Doppelrohr
+      box(-3,top+10,6,8,3,"#d9b56a");
+      metal(-32,-228,64,82,14,"#3a200d","#a96d35"); lines(-28,-218,56,7,10);      // Holz-Vorderschaft
+      metal(-34,-130,68,70,8); box(12,-116,16,30,3,"#050607");
+      for(let i=0;i<3;i++){ box(-31,-122+i*16,13,12,3,"#b3202a"); box(-22,-122+i*16,5,12,1,"#d9a53a"); }
+    } else {                                                                    // Sturmgewehr
+      metal(-8,top,16,70,3); box(-12,top-6,24,22,3,"#111317");
+      metal(-23,top+52,46,L-60,7); for(let y=top+64;y<-135;y+=17){ box(-15,y,8,10,3,"#050607"); box(7,y,8,10,3,"#050607"); }   // Handschutz
+      metal(-31,-138,62,80,6); box(-9,top+55,18,L-20,2,"#111317"); lines(-9,top+58,18,Math.floor((L-20)/9),9);   // Schiene
+      metal(-22,-178,44,34,8); box(-13,-171,26,19,3,"#10252e"); box(-2,-163,4,4,2,"#ff3b30");   // Rotpunkt
+      metal(-64,-118,32,86,7); lines(-61,-104,26,4,17);                          // Magazin
+    }
+    box(-55,-70,108,70,28,"#1b1e23"); box(-48,-62,94,8,4,"#ffffff12");            // Handschuh
+    for(let i=0;i<4;i++){ const Y = -92+i*21; box(-58+i*3,Y,52,19,9,"#2a2e36"); box(-52+i*3,Y+3,22,5,2,"#ffffff1c"); box(-28+i*3,Y+2,3,15,1,"#0c0d10"); }   // Finger
+    box(20,-112,28,70,14,"#2a2e36"); box(25,-106,8,30,4,"#ffffff17"); box(-46,4,100,18,8,"#454b55");   // Daumen, Bund
     if(flash > .25){ x.globalCompositeOperation = "lighter"; const R = 60*g.kick+20, f = x.createRadialGradient(0,-125-L,0,0,-125-L,R);
       f.addColorStop(0,"#fff"); f.addColorStop(.35,"#ffd35acc"); f.addColorStop(1,"#ff500000"); x.fillStyle = f; x.beginPath(); x.arc(0,-125-L,R,0,7); x.fill(); }
     x.restore();
