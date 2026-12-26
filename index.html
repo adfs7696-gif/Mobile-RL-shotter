@@ -7,6 +7,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Kamera-Shooter</title>
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAEw0lEQVR4nO3dwXHbMBRFUTjjCuLsXIUX6r8ALVyJe8gCMxiP7CeBEMn/PnDP2rFB8PKTURT55e+/9wL85k/0AuCLOCARByTigEQckIgDEnFAIg5IxAGJOCARByTigEQckIgDEnFAIg5IxAHpNXoBwb4+Lve/4O3zes5KDDE5IBEHJOKARByQiAMScUAiDkjEAYk4IBEHJOKARByQiAMScUAiDkjEAYk4IBEHJOKA9LLspwk+fPfod2u+k3ShODbVcN8ircwfx45N/DR3JdPGcWgTP01ZyWxxnNzETzNVMk8c4Vl8N0ciM8RhlcV32RNJ/zqHbRnFe209Ek+ORFufdIRknRyJyijZVtvki+Pr47LXXvdc0Htd9Dsu+zTJPoLhyf0dO9M3f+qZNXx9XBLdYjLFMXxW9j0f7buNrSdRH2luK2Nn4u3zetyZGP7mWe4vCSbHwFaeeWmODZL6xeYjxH1ybC3j0FGx+482HyHWcQyUcdBKjluDcx8Jbis9HLJo6mKcz3on38nRv7lWZTT9q7LNyDSO7GVU2ftwjKNzpwKfPfv1L9KwD7s4+ss4eiU7StqHXRw9cpVRZVyzVxw9l07GXa56Vm41PIzimLuMKlcfRnHAjUscK4yNKtHwsIhjnTKqLH1YxPHQTGVUKY4oPg6HS8RT+M7Ex/FQiotsgP9xBf/XBH6LlvMOJJgciGIdx/Rjo3gfY2Qc4Q9cKQTukvXkQCzfOJzn7b5sjzQsDu4p/aL2ynRy2F5MB/E8XtM44CAmDu4pW4XsmOPk8JyxRzM8asc4YII4IBEHpIA4eBodc/6+2U0Ow+ey07gd++D7OWyv/vD9nWln7CYHfBAHJOKARByQiAMScUAiDkjEAYk4IBEHpID/Dnn/Bebw179jWW2O3eSw/beJE7gde0Aci8+GYefvm93kgA/igEQckBzjcHsuO4fhUcfEwTPpViE75jg5YMI0DsMZeyjP4w2LgztLv6i9Mp0cxfViOoLtkfrGgXCRcXBn6cHnkP7Odt7uyPkYreNArOCPty7Rn++88k9/KMHkcB68z/A/rvg4eCxVwncmPo4e/hfZVimOyCKOLL/Wai9Zfm2ZRRxlpT6ylFF84oAhozhWGB6JxkaxiqPM3keuMopbHJ0y9pFxzXZxdF46ufa6c7VWY6MYxlG29OGfSP8i3coonnGULTvl3Ef/2gzLKLZxlPx9ZC+jlPIavYB91DNhssuesQ7wnRxl+8l2OCtb12AS9K+s4yhDfUQlMvCjncsoKW4rdQc37Xv74hN2f6xF8ywq98nRjO3moYNk+JunKKOkmBzN2+d17GTsO0ierC1LGSVXHOWJPqqbP3v+q7GJyigObzAe4/AXk01yZVGleea4kWuvc622yTo5GvMRkjSLKuvkaJx333ltPdJPjsZqhGTPoponjio8kTmyqGaLozm5kpmaaKaNozm0kimbaOaPo1n2taxhC8VxY1Mri9RwY904KvMPQYiV/nUOHIc4IBEHJOKARByQiAMScUAiDkjEAYk4IBEHJOKARByQiAMScUAiDkjEAYk4IBEHpNXfQ4o7mByQiAMScUAiDkjEAYk4IBEHJOKARByQiAMScUAiDkjEAYk4IBEHJOKA9B+isI/wB71DvAAAAABJRU5ErkJggg==">
+<meta name="apple-mobile-web-app-title" content="Shooter">
+
 <script>
 // In der App: Vibration über das Handy selbst
 (() => { const P = window.Capacitor?.Plugins; if(!P?.Haptics) return; let t = [];
@@ -209,7 +212,7 @@ body.editing #stage{right:calc(330px + var(--right))}
   <h2>Rundenzeit in Minuten</h2>
   <div class="row"><label><input type="radio" name="min" value="3"><span>3</span></label><label><input type="radio" name="min" value="4"><span>4</span></label><label><input type="radio" name="min" value="5" checked><span>5</span></label><label><input type="radio" name="min" value="6"><span>6</span></label><label><input type="radio" name="min" value="16"><span>16</span></label><label><input type="radio" name="min" value="18"><span>18</span></label><label><input type="radio" name="min" value="20"><span>20</span></label></div>
   <div id="record"><span>Dein Rekord</span><b id="rec">0</b></div>
-  <button id="go">Runde starten</button>
+  <button id="go">Spiel starten</button>
   <button id="test">Licht und Vibration testen</button>
 </div></div>
 <div id="skin" class="box" hidden><b class="title">Dein Skin</b><div id="skinrows"></div><button id="skinclose">Fertig</button></div>
@@ -395,6 +398,7 @@ function leaveRoom(){
 }
 function openDuel(){ document.querySelector("[name=mode][value=duel]").checked = true; $("duel").style.display = "flex"; connect(); }
 window.leaveRoom = leaveRoom;
+window.sendChat = text => send({t:"chat", text});
 window.foe = () => conn?.open ? foeName : null;
 window.hostRoom = () => { if(joinCode || conn?.open) leaveRoom(); openDuel(); return code; };
 window.joinRoom = c => { leaveRoom(); joinCode = c; openDuel(); };
@@ -410,9 +414,9 @@ setInterval(() => {   // Knopf: Anführer startet, Mitspieler meldet "Bereit"
   const b = $("go"), open = !!conn?.open;
   document.body.classList.toggle("foeready", open && foeReady);
   if(busy || $("test").disabled) return;
-  const [label, off] = !duel() ? ["Runde starten", false] : !open ? ["Warte auf Spieler …", true]
+  const [label, off] = !duel() ? ["Spiel starten", false] : !open ? ["Warte auf Spieler …", true]
     : joinCode ? [myReady ? "✓ Bereit – abbrechen" : "Bereit", false]
-    : foeReady ? ["Runde starten", false] : ["Warte auf „Bereit“ …", true];
+    : foeReady ? ["Spiel starten", false] : ["Warte auf „Bereit“ …", true];
   if(!$("hint")) b.insertAdjacentHTML("afterend", '<b id="hint"></b><button id="alone">Alleine spielen</button>');
   $("alone").onclick = () => { leaveRoom(); document.querySelector("[name=mode][value=solo]").click(); $("go").click(); };
   $("alone").hidden = !duel() || (open && !!joinCode);
@@ -438,6 +442,7 @@ function receive(m){
   else if(m.t === "ready") foeReady = true;
   else if(m.t === "unready") foeReady = false;
   else if(m.t === "start") begin(m.min);
+  else if(m.t === "chat") dispatchEvent(new CustomEvent("chat", {detail:foeName + ": " + String(m.text).slice(0,120)}));
   else if(!running) return;
   else if(m.t === "flash") bang();
   else if(m.t === "smoke") fog();
@@ -1928,6 +1933,111 @@ setInterval(() => {
   new MutationObserver(() => $("flist").querySelectorAll(".friend span").forEach(s =>
     s.parentNode.dataset.i = (s.textContent.split("@")[1] || "?")[0].toUpperCase())).observe($("flist"), {childList:true});
   mark();
+})();
+</script>
+<script>
+// Als App installieren: nur iPhone und iPad, nicht in der schon installierten App
+(() => {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if(!ios || navigator.standalone || window.Capacitor?.isNativePlatform?.()) return;
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "📲 Als App installieren";
+  b.onclick = () => {
+    const e = document.createElement("div");
+    e.style.cssText = "position:fixed;inset:0;z-index:40;overflow:auto;padding:24px;background:#0a0e18f7;font-size:1.25rem";
+    e.innerHTML = '<div style="max-width:420px;margin:auto"><h2>So wird es zur App</h2><ol style="line-height:1.8"><li>Öffne diese Seite in <b>Safari</b>.</li><li>Tippe auf <b>Teilen</b> (Quadrat mit Pfeil, eventuell unter „…“).</li><li>Wähle <b>Zum Home-Bildschirm</b>.</li><li>Lass <b>Als Web-App öffnen</b> an, falls gefragt.</li><li>Tippe auf <b>Hinzufügen</b> und starte das Spiel über das neue Symbol.</li></ol><button type="button" style="width:100%">Verstanden</button></div>';
+    e.querySelector("button").onclick = () => e.remove();
+    document.body.append(e);
+  };
+  document.getElementById("sclose").before(b);
+})();
+</script>
+<style>
+#ml,#plate,#mc,#season,#chat,#tr,#arm,#brandx{display:none}
+body.mock #start{inset:0 auto auto 0;transform-origin:0 0;background:#17121a;font-size:12px}
+body.mock #start::before,body.mock #start::after,body.mock #left,body.mock .topbar .brand,body.mock #fs,body.mock #start h2,body.mock #start .lobby>.row:has([name=mode]),body.mock #record,body.mock #msg{display:none!important}
+body.mock #arm{display:block;position:absolute;inset:0;width:100%;height:100%}
+body.mock #brandx{display:block;position:absolute;left:14px;top:10px;font:italic 900 29px "Barlow Condensed",sans-serif;z-index:3}
+#brandx b{color:#ff2a3c}#brandx i{color:#ff2a3c;font-style:normal;font-size:42px;vertical-align:-6px;margin-right:6px}#brandx small{display:block;font:500 11px "Barlow Condensed",sans-serif;margin-left:72px}
+body.mock .topbar{left:0;right:0;top:11px;height:32px}
+body.mock #nav{position:absolute;left:50%;translate:-50% 0;margin:0;background:#0d0b11ee;border:1px solid #ffffff22;border-radius:9px;gap:6px}
+body.mock .topbar #nav button{clip-path:none;border-radius:8px;min-height:30px;font-size:11px;padding:0 14px}
+body.mock .topbar #nav button.an{box-shadow:0 0 14px #ff2a3c}
+body.mock #tr{display:flex;gap:11px;position:absolute;right:14px}
+body.mock .topbar #tr button{min-height:30px;padding:0 10px;clip-path:none;border:1px solid #ffffff2b;border-radius:7px;background:#0d0b11ee;font-size:12px}
+#tr #fopen{font-size:0}#tr #fopen::before{content:"👥 " attr(data-n);font-size:13px}#tr #fopen.neu{box-shadow:0 0 10px 2px #ff2a3c}
+body.mock #start .plus{display:none}
+body.mock #stage{left:240px!important;right:240px;top:62px;bottom:8px}
+body.mock #stage::before{display:none}
+body.mock #plate{display:block;position:absolute;top:30px;left:50%;translate:-50% 0;white-space:nowrap;font:700 14px var(--head);text-shadow:0 1px 4px #000;text-align:center;pointer-events:none}
+#plate small{display:block;font-size:9px}#plate em{font-style:normal;background:#4b1f86;border-radius:4px;padding:2px 6px;margin-left:6px}
+body.mock #ml{display:block;position:absolute;left:16px;top:89px;width:244px;z-index:2}
+.mc{display:block;box-sizing:border-box;width:100%;text-align:left;padding:10px 12px;margin-bottom:17px;border:1px solid #ff2a3c55;border-radius:9px;background:#100d14e6;font-size:11px}
+.mc.map{height:110px;margin-bottom:19px;background:linear-gradient(#0000,#100d14),linear-gradient(#34446b,#5a3f45 70%,#1b1418);font:700 17px var(--head);padding-top:46px}
+.mc.map small{display:block;font-size:10px}.mc.map span{float:right;font-size:10px;border:1px solid #fff4;border-radius:6px;padding:3px 8px}
+.st{display:flex;justify-content:space-around;text-align:center;margin-top:9px}.st b{display:block;font-size:13px}
+.av{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:50%;background:#8c1f2b;text-align:center;margin:9px 8px 0 0}
+body.mock #season{display:block;position:absolute;right:15px;top:201px;width:212px;box-sizing:border-box;padding:9px 12px;border:1px solid #ffb000;border-radius:8px;background:#21180ae8;text-align:left;font-size:11px;z-index:2}
+#season b{color:#ffc23c}#season .xp i{background:#ffc23c}#season span{float:right}
+body.mock #start>.lobby{right:15px;bottom:53px;width:212px;max-height:none;overflow:visible;padding:0;gap:8px;clip-path:none;background:none;box-shadow:none}
+body.mock #mc{display:block;order:-3;padding:10px 12px;margin:0;line-height:1.5;cursor:pointer}#mc b{display:block;font-size:12px}
+body.mock #start .lobby>.row{order:-2;flex-wrap:nowrap;gap:2px}body.mock .lobby>.row span{padding:2px 7px;font-size:11px}
+body.mock #duel{position:absolute;right:225px;bottom:0;width:190px;background:#100d14f2;border-radius:9px;padding:8px}
+body.mock #go{height:42px;padding:0;clip-path:none;border-radius:8px;border:1px solid #ff8088;font:italic 700 17px var(--head);box-shadow:0 0 18px #ff2a3c;position:static}
+body.mock #go:not(:disabled)::before{content:"▶  "}
+body.mock #chat{display:flex;position:absolute;left:13px;bottom:4px;width:270px;gap:4px;z-index:3}
+#chat input{height:28px;padding:0 10px;font-size:11px;text-align:left;border-radius:8px}#chat button{padding:0 10px}
+#chat p{position:absolute;bottom:30px;left:0;margin:0;background:#100d14f2;border-radius:8px;padding:5px 10px}#chat p:empty{display:none}
+body.mock #dl{left:auto;right:125px;top:11px;bottom:auto;height:30px;width:30px;padding:5px}
+body.mock.social #ml,body.mock.social #season{display:none}
+body.mock.social #add{left:50%;right:12px;top:55px}
+body.mock.social #stage{left:0!important;right:50%}
+</style>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), start = $("start"), bar = start.querySelector(".topbar");
+  const add = (parent, html, first) => parent.insertAdjacentHTML(first ? "afterbegin" : "beforeend", html);
+  add(start, `<svg id="arm" viewBox="0 0 920 503" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="rg"><stop stop-color="#ff2233" stop-opacity=".55"/><stop offset="1" stop-color="#ff2233" stop-opacity="0"/></radialGradient></defs><rect width="920" height="503" fill="#17121a"/><path d="M0 0h920L700 90H220z" fill="#0b090f"/><rect x="220" y="90" width="480" height="270" fill="#241b24"/><path d="M0 503V360h920v143z" fill="#120d13"/><ellipse cx="460" cy="26" rx="140" ry="36" fill="none" stroke="#fff" stroke-width="5" opacity=".9"/><path d="M220 90V360L60 470M700 90v270l160 110M262 120v200M672 120v200" stroke="#ff2a3c" stroke-width="4" fill="none"/><ellipse cx="460" cy="440" rx="300" ry="90" fill="url(#rg)"/><rect x="268" y="145" width="110" height="170" fill="#2e232c"/><path transform="translate(278 160)" d="M0 8h18l6-6h30v4h34v5H58l-4 6h-9l4 12H38l-5-12H22L6 24H0z" fill="#07070a"/><path transform="translate(278 196)" d="M0 8h18l6-6h30v4h34v5H58l-4 6h-9l4 12H38l-5-12H22L6 24H0z" fill="#07070a"/><path transform="translate(278 232)" d="M0 8h18l6-6h30v4h34v5H58l-4 6h-9l4 12H38l-5-12H22L6 24H0z" fill="#07070a"/><path transform="translate(278 268)" d="M0 8h18l6-6h30v4h34v5H58l-4 6h-9l4 12H38l-5-12H22L6 24H0z" fill="#07070a"/><path d="M575 110h80v200l-40-22-40 22z" fill="#7d0f1b" stroke="#ff2a3c"/><path d="M594 205l-4-30 14 13 11-22 11 22 14-13-4 30z" fill="#140609"/><rect x="285" y="330" width="80" height="32" rx="3" fill="#17151b" stroke="#3a2f36"/><rect x="293" y="344.0" width="64" height="4" fill="#09080b"/><rect x="295" y="298" width="66" height="32" rx="3" fill="#17151b" stroke="#3a2f36"/><rect x="303" y="312.0" width="50" height="4" fill="#09080b"/><rect x="365" y="344" width="50" height="30" rx="3" fill="#17151b" stroke="#3a2f36"/><rect x="373" y="357.0" width="34" height="4" fill="#09080b"/><rect x="560" y="326" width="95" height="36" rx="3" fill="#17151b" stroke="#3a2f36"/><rect x="568" y="342.0" width="79" height="4" fill="#09080b"/><rect x="575" y="292" width="68" height="34" rx="3" fill="#17151b" stroke="#3a2f36"/><rect x="583" y="307.0" width="52" height="4" fill="#09080b"/></svg>`, true);
+  add(start, '<div id="brandx"><i>⌖</i>KAMERA-<b>SHOOTER</b><small></small></div><div id="ml"></div><button id="season" data-a="pass"></button><div id="chat"><p></p><input maxlength="120" placeholder="Nachricht schreiben..."><button type="button">➤</button></div>');
+  add($("stage"), '<div id="plate"></div>');
+  add(start.querySelector(".lobby"), '<div id="mc" class="mc"></div>', true);
+  add(bar, '<div id="tr"><button id="out" aria-label="Abmelden">⇥</button></div>');
+  $("tr").prepend($("fopen"));
+  let armed = 0;
+  $("out").onclick = () => { if(Date.now() - armed < 3000) return $("logout").click(); armed = Date.now(); note("Nochmal tippen zum Abmelden"); };
+  const chat = $("chat"), input = chat.querySelector("input"); let hide;
+  function note(t){ chat.querySelector("p").textContent = t; clearTimeout(hide); hide = setTimeout(() => chat.querySelector("p").textContent = "", 5000); }
+  const say = () => { const t = input.value.trim(); if(!t) return; if(!window.foe?.()) return note("Chat geht, sobald jemand in deiner Gruppe ist."); window.sendChat(t); note("Du: " + t); input.value = ""; };
+  chat.querySelector("button").onclick = say;
+  input.addEventListener("keydown", e => { e.stopPropagation(); if(e.key === "Enter") say(); });
+  addEventListener("chat", e => note(e.detail));
+  $("mc").onclick = () => document.querySelector(`[name=mode][value=${document.querySelector("[name=mode]:checked").value === "solo" ? "duel" : "solo"}]`).click();
+  start.addEventListener("click", e => {
+    const a = e.target.closest("[data-a]")?.dataset.a;
+    if(a === "pass" || a === "map") note(a === "pass" ? "Belohnungen kommen bald." : "Die Militärbasis kommt bald.");
+  });
+  const set = (el, html) => { if(el.dataset.h !== html){ el.dataset.h = html; el.innerHTML = html; } };
+  const esc = t => String(t).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
+  function draw(){
+    let s = {}; try{ s = JSON.parse(localStorage.getItem("ks-stats")) || {}; }catch{}
+    const xp = s.xp || 0, level = 1 + Math.floor(xp/1000), sek = s.sek || 0, name = esc(window.playerName || "Spieler");
+    const all = [...document.querySelectorAll("#flist .friend")].filter(f => f.querySelector("button")?.textContent === "Einladen");
+    const on = all.filter(f => f.classList.contains("on"));
+    $("fopen").dataset.n = all.length; $("fopen").classList.toggle("neu", $("fopen").textContent.includes("neu"));
+    set($("brandx").querySelector("small"), "👑 Willkommen, " + name + "!");
+    set($("ml"), `<button class="mc map" data-a="map"><small>BALD: NEUE KARTE</small>MILITÄRBASIS <span>Mehr Infos →</span></button>
+      <button class="mc" data-a="stats">📊 <b>DEINE STATS</b><div class="st"><div>💀<br>Kills<b>${s.kos||0}</b></div><div>🏆<br>Siege<b>${s.siege||0}</b></div><div>🕒<br>Spielzeit<b>${Math.floor(sek/3600)}h ${Math.floor(sek%3600/60)}m</b></div></div></button>
+      <button class="mc" data-a="friends">👥 <b>FREUNDE ONLINE</b> <span style="float:right">🟢 ${on.length}/${all.length} ›</span><br>${on.slice(0,3).map(f => `<span class="av">${esc(f.dataset.i||"?")}</span>`).join("")}</button>`);
+    set($("season"), `👑 <b>SEASON PASS</b><span>Level ${level}</span><div class="xp"><i style="width:${xp%1000/10}%"></i></div>${xp%1000} / 1.000 XP<span>Belohnungen ansehen →</span>`);
+    set($("plate"), `👑 ${name}<small>🛡 ${level}${window.foe?.() ? `<em>${/Bereit/.test($("go").textContent) ? "MITSPIELER" : "GRUPPENANFÜHRER"}</em>` : ""}</small>`);
+    const solo = document.querySelector("[name=mode]:checked").value === "solo";
+    set($("mc"), `Modus<b>⌖ ${solo ? "Solo-Jagd" : "Duell"}</b>Karte<b>🎲 Deine Umgebung</b>`);
+  }
+  function fit(){
+    const mock = innerWidth > innerHeight, s = Math.min(innerWidth/920, innerHeight/503);
+    document.body.classList.toggle("mock", mock);
+    Object.assign(start.style, mock ? {width:innerWidth/s + "px", height:innerHeight/s + "px", transform:`scale(${s})`} : {width:"", height:"", transform:""});
+  }
+  addEventListener("resize", fit); fit(); draw(); setInterval(draw, 1000);
 })();
 </script>
 </body>
