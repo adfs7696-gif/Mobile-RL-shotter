@@ -40,6 +40,19 @@ h1,h2{font-family:var(--head);margin:0}
 #gate{z-index:10}
 #gate .lobby{display:flex;flex-direction:column;gap:14px;width:min(360px,90vw);padding:26px;background:var(--panel);border:1px solid var(--line);border-radius:22px}
 #gmsg{margin:0;color:var(--dim);font-size:1.2rem}
+#gtitle{font-size:1.5rem;color:var(--gold)}
+#gate{justify-content:safe center;overflow:auto}
+#gate #google{padding:14px;font-size:1.3rem;background:#fff;color:#111}
+#vorteile{margin:0;padding:0;list-style:none;text-align:left;display:flex;flex-direction:column;gap:8px;color:var(--dim);font-size:1.05rem;font-weight:500}
+#vorteile li{padding:8px 12px;border-radius:12px;background:var(--soft)} #vorteile b{color:var(--text)}
+@media (max-height:500px){ #gate{gap:8px;padding:10px} #gate h1{display:none} #gate .lobby{gap:8px;padding:14px} #vorteile{gap:4px;font-size:.95rem} #vorteile li{padding:4px 10px} }
+#banned{position:fixed;inset:0;z-index:50;overflow:auto;display:flex;align-items:center;justify-content:safe center;flex-direction:column;padding:20px;background:#12060af7;text-align:center}
+#banned>div{width:min(380px,100%);display:flex;flex-direction:column;gap:12px;padding:22px;border-radius:22px;border:2px solid #ff4d4d;background:#1b0d14}
+#banned h1{color:var(--red);text-transform:uppercase} #banned p{margin:0;font-size:1.2rem}
+#banned dl{margin:0;text-align:left;background:#0006;border-radius:12px;padding:12px} #banned dt{color:var(--dim)} #banned dd{margin:0 0 8px;font-size:1.3rem;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text} #banned dd:last-child{margin:0}
+#banned .small{font-size:1rem;color:var(--dim)}
+@media (max-height:500px){ #banned{padding:8px} #banned>div{width:min(560px,100%);gap:6px;padding:12px} #banned h1{font-size:1.4rem} #banned p{font-size:1rem} #banned dd{font-size:1.1rem;margin-bottom:4px} #banned dl{padding:8px 12px} #banned button{padding:7px} }
+#hello{position:fixed;left:50%;top:calc(64px + var(--top));transform:translateX(-50%);z-index:12;width:max-content;max-width:90vw;padding:10px 18px;border-radius:14px;background:var(--gold);color:#1b1204;font-weight:700;font-size:1.2rem;pointer-events:none}
 #load{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;text-align:center;background:var(--bg);font:700 2rem var(--head);z-index:5}
 #load.count{background:#0007;font-size:6rem;color:var(--gold)} #load.count #bar{display:none}
 #bar{width:min(300px,70vw);height:6px;background:var(--soft);border-radius:3px;overflow:hidden} #fill{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
@@ -139,12 +152,21 @@ body.editing #stage{right:calc(330px + var(--right))}
 <button id="splash" onclick="this.classList.add('off')">
 <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36"/><circle cx="50" cy="50" r="18" stroke-dasharray="14 8"/><path d="M50 2v28M50 70v28M2 50h28M70 50h28"/></svg>
 <h1>Kamera-Shooter</h1><span>Tippe zum Starten</span></button>
-<div id="gate"><div class="lobby"><h1>Kamera-Shooter</h1><p id="gmsg">Lädt …</p>
-  <button id="google" hidden>Mit Google anmelden</button>
+<div id="gate"><div class="lobby"><h1>Kamera-Shooter</h1><h2 id="gtitle">Einen Moment …</h2><p id="gmsg">Lädt …</p>
+  <button id="google" hidden>Weiter mit Google</button>
+  <ul id="vorteile" hidden><li><b>Schon dabei?</b> Du wirst sofort angemeldet.</li><li><b>Neu hier?</b> Dein Konto entsteht automatisch, du wählst nur noch deinen Namen.</li><li><b>Beim nächsten Mal</b> bleibst du auf diesem Gerät angemeldet.</li></ul>
   <input id="anrede" maxlength="20" placeholder="Wie soll man dich ansprechen?" autocomplete="off" hidden>
   <input id="nick" maxlength="16" placeholder="Benutzername" autocomplete="off" autocapitalize="off" hidden>
   <button id="nickok" hidden>Los geht's</button>
+  <button id="other" class="quiet" hidden>Anderes Google-Konto</button>
 </div></div>
+<div id="banned" role="alertdialog" aria-modal="true" hidden><div>
+  <h1>Du bist gesperrt</h1><p id="bwhat"></p>
+  <dl><dt>Grund</dt><dd id="breason"></dd><dt>Gesperrt bis</dt><dd id="buntil"></dd></dl>
+  <p class="small">Du hältst das für einen Fehler? Schreib an <span id="bmail">support.shooter@gmail.com</span>.</p>
+  <button id="bretry">Erneut prüfen</button><button id="blogout" class="quiet">Abmelden</button>
+</div></div>
+<div id="hello" hidden></div>
 <canvas id="c"></canvas>
 <div id="ghud"><div class="top"><button id="pause"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M9 5v14M15 5v14"/></svg></button><b id="htime"></b></div><div class="life"><b id="hhp"></b><i><u id="hbar"></u></i></div>
 <div class="gunbox"><b id="hammo"></b><small id="wname"></small><button id="up"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M5 15l7-7 7 7"/></svg></button><button id="down"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;vertical-align:middle"><path d="M5 9l7 7 7-7"/></svg></button></div>
@@ -487,7 +509,9 @@ function say(t){
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(t); u.lang = "de-DE"; u.rate = 1.15; u.pitch = .7; speechSynthesis.speak(u);
 }
+window.stopRound = () => { if(running){ send({t:"stop"}); endRound(false); } };
 function startRound(){
+  if(window.banned) return;
   const min = +document.querySelector("[name=min]:checked").value;
   wp = "Pistole"; aiming = false; paused = 0; nades = {frag:2, smoke:2, flash:2, molo:1}; clouds = []; for(const k in mags) delete mags[k]; clearTimeout(loadTimer); foeHp = 100; deaths = 0; dead = false; shots = hits = heads = 0; newGame(); hurt = 0; round++;
   tracks = []; people = []; pops = []; nextId = 1; kos = 0; ammo = W[wp].mag; me = 100; medCount = 0; med = null; said = {}; reloading = false;
@@ -1238,7 +1262,10 @@ const amsg = t => $("amsg").textContent = t;
 const validName = n => /^[A-Za-z0-9_]{3,16}$/.test(n);
 const validAnrede = a => a.length >= 1 && a.length <= 20;
 const NAME_HINT = "Benutzername: 3 bis 16 Zeichen, Buchstaben, Zahlen oder _";
-const show = (...ids) => ["google","anrede","nick","nickok"].forEach(id => $(id).hidden = !ids.includes(id));
+const show = (...ids) => ["google","vorteile","anrede","nick","nickok","other"].forEach(id => $(id).hidden = !ids.includes(id));
+const gtitle = t => $("gtitle").textContent = t;
+// IP-Adresse holen (nur für IP-Sperren). Klappt das nicht, geht es ohne weiter.
+const getIP = () => fetch("https://api.ipify.org?format=json", {signal:AbortSignal.timeout?.(4000)}).then(r => r.json()).then(j => String(j.ip || "")).catch(() => "");
 const why = e => e.message === "vergeben" ? "Der Benutzername ist schon vergeben." : "Ging nicht (" + (e.code || e.message) + ").";
 
 async function start(){
@@ -1248,6 +1275,7 @@ async function start(){
   const [{initializeApp}, A, F] = await Promise.all(["app","auth","firestore"].map(m => import(base + m + ".js")));
   const app = initializeApp(config), auth = A.getAuth(app), db = F.getFirestore(app);
   const provider = new A.GoogleAuthProvider();
+  provider.setCustomParameters({prompt:"select_account"});   // nach dem Abmelden das Konto wählen können
   let user = null, profile = null, stop = null, invites = [];
   const me = () => F.doc(db, "spieler", user.uid);
   const slot = n => F.doc(db, "namen", n.toLowerCase());
@@ -1261,7 +1289,40 @@ async function start(){
     tx.set(me(), {name, anrede});
   }).then(() => profile = {name, anrede});
 
+  // ---------- Sperren (Konto und IP) ----------
+  let unban = [], bans = {}, run = 0, hello = 0;
+  const active = b => !!b && (b.bis === 0 || b.bis > Date.now());   // bis 0 = für immer
+  function showBan(){
+    const ban = active(bans.konto) ? bans.konto : active(bans.ip) ? bans.ip : null;
+    const was = window.banned;
+    window.banned = !!ban; $("banned").hidden = !ban;
+    if(!ban){ if(was) location.reload(); return; }
+    $("bwhat").textContent = ban === bans.konto ? "Dein Konto wurde gesperrt." : "Deine Internet-Verbindung (IP-Adresse) wurde gesperrt.";
+    $("breason").textContent = ban.grund || "Kein Grund angegeben";
+    $("buntil").textContent = ban.bis === 0 ? "Für immer" : new Date(ban.bis).toLocaleString("de-DE", {dateStyle:"long", timeStyle:"short"}) + " Uhr";
+    window.stopRound?.(); window.leaveRoom?.();
+    clearInterval(timer); timer = 0; stop?.(); stop = null; invites = []; showInvite();
+    $("settings").hidden = $("add").hidden = true; $("gate").style.display = "none";
+  }
+  // Prüft beim Anmelden und hört danach weiter zu: ein Bann wirkt sofort
+  async function watchBan(kind, ref){
+    try{ const s = await F.getDoc(ref); bans[kind] = s.exists() ? s.data() : null; }
+    catch(e){ console.warn("Sperre nicht prüfbar:", e.code || e.message); return; }
+    unban.push(F.onSnapshot(ref, s => { bans[kind] = s.exists() ? s.data() : null; showBan(); }, () => {}));
+  }
+  const stopBanWatch = () => { unban.forEach(f => f()); unban = []; bans = {}; window.banned = false; $("banned").hidden = true; };
+  // Eintrag für die Spielerverwaltung
+  const record = (u, ip) => F.setDoc(F.doc(db, "konten", u.uid), {email:u.email || "", name:profile?.name || "", ip,
+    erstellt:Date.parse(u.metadata?.creationTime) || Date.now(), zuletzt:Date.now()}).catch(e => console.warn("Konto-Eintrag:", e.code || e.message));
+  function greet(text){
+    $("hello").textContent = text; $("hello").hidden = false;
+    clearTimeout(hello); hello = setTimeout(() => $("hello").hidden = true, 3000);
+  }
+  $("bretry").onclick = () => location.reload();
+  $("blogout").onclick = $("other").onclick = async () => { window.leaveRoom(); if(inApp) await native?.signOut().catch(() => {}); await A.signOut(auth); };
+
   function enter(){
+    if(window.banned) return;
     window.playerName = profile.name; window.playerAnrede = profile.anrede; social();
     $("who").textContent = "Hallo " + profile.anrede + "! (@" + profile.name + ")";
     $("gate").style.display = "none"; dispatchEvent(new Event("playername"));
@@ -1280,15 +1341,16 @@ async function start(){
   }
 
   function setup(){
+    gtitle(profile ? "Fast geschafft" : "Willkommen, neuer Spieler!");
     gmsg(profile ? "Wie sollen wir dich ansprechen?" : "Wie sollen wir dich ansprechen, und wie willst du heißen?");
     $("anrede").value = profile?.anrede || ""; $("nick").value = profile?.name || "";
-    if(profile) show("anrede","nickok"); else show("anrede","nick","nickok");
+    if(profile) show("anrede","nickok","other"); else show("anrede","nick","nickok","other");
     $("nickok").onclick = async () => {
       const name = $("nick").value.trim(), anrede = $("anrede").value.trim();
       if(!validAnrede(anrede)) return gmsg("Schreib, wie man dich ansprechen soll (bis 20 Zeichen).");
       if(!validName(name)) return gmsg(NAME_HINT);
       $("nickok").disabled = true;
-      try{ await save(name, anrede); enter(); }catch(e){ gmsg(why(e)); }
+      try{ await save(name, anrede); record(user, await getIP()); enter(); greet("Konto erstellt. Viel Spaß, " + anrede + "!"); }catch(e){ gmsg(why(e)); }
       $("nickok").disabled = false;
     };
   }
@@ -1308,15 +1370,29 @@ async function start(){
     }catch(e){ gmsg("Anmeldung ging nicht (" + (e.code || e.message) + ")." + (inApp ? "" : " Öffne die Seite direkt in Safari oder Chrome.")); }
   };
   A.onAuthStateChanged(auth, async u => {
-    stop?.(); stop = null; invites = []; showInvite(); profile = null; user = u;
+    const now = ++run;   // falls währenddessen ab- oder umgemeldet wird
+    stop?.(); stop = null; invites = []; showInvite(); profile = null; user = u; stopBanWatch();
+    clearInterval(timer); timer = 0;
     $("settings").hidden = $("add").hidden = true;
-    if(!u){ window.playerName = ""; $("gate").style.display = "flex"; gmsg("Melde dich an, um zu spielen."); return show("google"); }
+    if(!u){
+      window.playerName = ""; $("gate").style.display = "flex";
+      gtitle("Anmelden oder neu starten"); gmsg("Ein Knopf für beides. Wir erkennen dein Konto automatisch.");
+      return show("google","vorteile");
+    }
     try{
-      gmsg("Lädt dein Konto …"); show();
+      $("gate").style.display = "flex"; gtitle("Einen Moment …"); gmsg("Wir suchen dein Konto …"); show();
+      const ip = await getIP();
+      await watchBan("konto", F.doc(db, "bans", u.uid));
+      if(ip) await watchBan("ip", F.doc(db, "ipbans", ip));
+      if(now !== run) return;
+      showBan();
+      if(window.banned){ record(u, ip); return; }
       const snap = await F.getDoc(me());
+      if(now !== run) return;
       profile = snap.exists() ? snap.data() : null;
-      if(profile?.anrede) enter(); else setup();
-    }catch(e){ gmsg("Konto laden ging nicht (" + (e.code || e.message) + "). Lade die Seite neu."); }
+      record(u, ip);
+      if(profile?.anrede){ enter(); greet("Willkommen zurück, " + profile.anrede + "!"); } else setup();
+    }catch(e){ gtitle("Das hat nicht geklappt"); gmsg("Konto laden ging nicht (" + (e.code || e.message) + "). Lade die Seite neu."); show("other"); }
   });
 
   // Einstellungen
@@ -1348,7 +1424,9 @@ async function start(){
       (await F.getDocs(friends())).docs.forEach(d => { batch.delete(d.ref); batch.delete(F.doc(db, "spieler", d.id, "freunde", user.uid)); });
       (await F.getDocs(F.collection(db, "anfragen", user.uid, "von"))).docs.forEach(d => batch.delete(d.ref)); batch.delete(F.doc(db, "status", user.uid));
       batch.delete(me()); batch.delete(slot(profile.name));
-      window.leaveRoom(); await batch.commit(); await A.deleteUser(user);
+      window.leaveRoom(); await batch.commit();
+      await F.deleteDoc(F.doc(db, "konten", user.uid)).catch(() => {});
+      await A.deleteUser(user);
     }catch(e){ smsg(why(e)); }
   };
 
@@ -1435,7 +1513,7 @@ start().catch(e => gmsg("Anmeldung konnte nicht laden (" + e.message + "). Lade 
 <script type="module">
 // Zusatz: Richtlinien-Fenster, Herzschlag bei wenig Leben, Klopfen am Ende, iPhone-Tick beim Schuss
 const LOW = 30;                 // ab so wenig HP beginnt der Herzschlag
-const KEY = "regeln-ok-v2";     // Nummer erhöhen = alle müssen neu zustimmen
+const KEY = "regeln-ok-v3";     // Nummer erhöhen = alle müssen neu zustimmen
 const el = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; };
 
 document.head.append(el(`<style>
@@ -1485,7 +1563,7 @@ function showRules(){
 <li>Keine beleidigenden, anstößigen oder irreführenden Namen und Anreden. Gib dich nicht als jemand anderes aus.</li>
 <li>Kein Belästigen mit Einladungen oder Freundschaftsanfragen.</li>
 <li>Keine Angriffe auf das Spiel, die Server oder fremde Konten.</li></ul>
-<p>Bei Verstößen dürfen wir Namen löschen und Konten sperren oder löschen.</p>
+<p>Bei Verstößen dürfen wir Namen löschen und Konten oder IP-Adressen für eine bestimmte Zeit oder dauerhaft sperren oder Konten löschen. Grund und Dauer einer Sperre werden dir beim Anmelden angezeigt.</p>
 
 <h2>7. Dein Konto</h2><p>Zum Spielen brauchst du ein Google-Konto. Du bist für dein Konto und dein Gerät selbst verantwortlich. Gib sie nicht an Personen weiter, denen du nicht vertraust. Benutzernamen sind einmalig; es gibt keinen Anspruch auf einen bestimmten Namen.</p>
 
@@ -1496,7 +1574,10 @@ function showRules(){
 <li>deine Freundesliste</li>
 <li>Freundschaftsanfragen (dein Benutzername)</li>
 <li>Einladungen (Benutzername, Raum-Code, Zeitpunkt), bis sie angenommen oder abgelehnt werden</li>
-<li>Online-Status: dein Benutzername, wann du zuletzt aktiv warst und mit wem du gerade spielst</li></ul>
+<li>Online-Status: dein Benutzername, wann du zuletzt aktiv warst und mit wem du gerade spielst</li>
+<li>Kontoübersicht für die Verwaltung: E-Mail-Adresse, Benutzername, IP-Adresse der letzten Anmeldung, Zeitpunkt der Kontoerstellung und der letzten Anmeldung</li>
+<li>bei einer Sperre: Grund, Dauer, Benutzername und gegebenenfalls die IP-Adresse</li></ul>
+<p>Die Kontoübersicht kann nur der Betreiber (Admin) einsehen.</p>
 <p>Andere angemeldete Spieler können deinen Benutzernamen finden. Freunde sehen, ob du online bist und mit wem du spielst.</p>
 <p><b>Nur auf deinem Gerät:</b> deine Anmeldung, deine Zustimmung zu diesen Regeln, dein Skin und deine Rekorde.</p>
 
@@ -1509,12 +1590,13 @@ function showRules(){
 <li>Google Firebase (Anmeldung und Datenbank)</li>
 <li>Google Fonts (Schriften) und Google Cloud Storage (Erkennungs-Modell)</li>
 <li>jsDelivr (Programmbibliotheken)</li>
+<li>ipify (ermittelt deine IP-Adresse für Sperren)</li>
 <li>PeerJS (Verbindungsaufbau im Duell, bei Bedarf Weiterleitung)</li></ul>
 <p>Diese Anbieter können Daten auch außerhalb der EU verarbeiten, zum Beispiel in den USA. Es gelten ihre eigenen Datenschutzregeln. Wir verkaufen deine Daten nicht und bauen keine Werbung ein.</p>
 
-<h2>12. Warum wir Daten verarbeiten</h2><p>Damit Anmeldung, Freunde, Einladungen und Duell funktionieren (Art. 6 Abs. 1 b DSGVO) und damit das Spiel sicher und erreichbar bleibt (Art. 6 Abs. 1 f DSGVO).</p>
+<h2>12. Warum wir Daten verarbeiten</h2><p>Damit Anmeldung, Freunde, Einladungen und Duell funktionieren (Art. 6 Abs. 1 b DSGVO) und damit das Spiel sicher und erreichbar bleibt (Art. 6 Abs. 1 f DSGVO). E-Mail-Adresse, IP-Adresse und Sperren verarbeiten wir, um Missbrauch und Cheaten zu verhindern (Art. 6 Abs. 1 f DSGVO).</p>
 
-<h2>13. Löschen und deine Rechte</h2><p>Unter Einstellungen → „Konto löschen“ werden dein Anmeldekonto, Benutzername, Anrede, Online-Status, Freundschaften und an dich gerichtete Anfragen und Einladungen gelöscht. Von dir verschickte, noch offene Anfragen oder Einladungen können beim Empfänger bestehen bleiben; auf Wunsch löschen wir sie. Du hast außerdem das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch. Schreib dafür an ${KONTAKT}. Du kannst dich auch bei einer Datenschutzbehörde beschweren.</p>
+<h2>13. Löschen und deine Rechte</h2><p>Unter Einstellungen → „Konto löschen“ werden dein Anmeldekonto, Benutzername, Anrede, Online-Status, Freundschaften, der Eintrag in der Kontoübersicht und an dich gerichtete Anfragen und Einladungen gelöscht. Einträge über Sperren bleiben bis zu ihrer Aufhebung gespeichert. Von dir verschickte, noch offene Anfragen oder Einladungen können beim Empfänger bestehen bleiben; auf Wunsch löschen wir sie. Du hast außerdem das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch. Schreib dafür an ${KONTAKT}. Du kannst dich auch bei einer Datenschutzbehörde beschweren.</p>
 
 <h2>14. Haftung</h2><p>Du spielst auf eigene Verantwortung. Soweit gesetzlich erlaubt, haften wir nicht für Schäden durch die Nutzung des Spiels, zum Beispiel an Geräten, Gegenständen oder durch Stürze, Datenverlust, Akkuverbrauch, Überhitzung, Mobilfunkkosten, Ausfälle oder das Verhalten anderer Spieler.</p>
 <p>Unbeschränkt haften wir bei Vorsatz und grober Fahrlässigkeit, bei Verletzung von Leben, Körper oder Gesundheit und wo das Gesetz es zwingend vorschreibt. Bei leicht fahrlässiger Verletzung wesentlicher Pflichten ist die Haftung auf den typischen, vorhersehbaren Schaden begrenzt.</p>
